@@ -80,6 +80,14 @@ rule-keeper (명령 하나)
 - C++에만 있는 것: `const`(멤버 함수, 지역 변수), `[[nodiscard]]`, `explicit`, `override`/`final`, 스마트 포인터 별칭(`X::SPtr` 등, `std::shared_ptr<X>` 직접 사용 금지), `#pragma once`, 헤더에 `using namespace` 금지, 매크로 이름 `UPPER_CASE`, `enum class`만.
 - 컴파일 정보: `compile_commands.json`을 쓴다. 없으면 vcxproj를 MSBuild로 평가만 해서(`-getItem:ClCompile`) 만든다. 생성 코드(`Gen/`)와 외부 헤더는 검사하지 않는다.
 
+## 규칙 기준과 예외 (2026-12-14 결정)
+
+- **규칙 기본값은 C#은 MS 기본값, C++은 대중적 관례를 따른다.** 사용자가 고른 엄격 규칙(위 표)은 그대로 둔다.
+- **공백 서식 검사(`dotnet format whitespace`)는 기본으로 켠다.** 서식 기준은 MS 기본값이다: switch의 case는 한 단계 들여쓰고, case 아래 블록은 case보다 한 단계 안, `break`는 블록 안. object initializer는 여러 줄.
+- **규칙 표에 예외를 더하지 않는다**(원본 동작 그대로). 매직 넘버는 이름 붙은 인수·속성 대입도 걸리고, 복수형은 바이트 버퍼·다차원 배열·`IEnumerable` 객체도 걸리고, bool 이름은 bool을 읽는 메서드도 걸리고, `abstract record`도 `...Base`다. 예외를 두면 더 헷갈린다는 사용자 판단.
+- **static readonly도 `s_`**(C#, MS 규칙). C++은 바뀌지 않는 static은 `kPascal`, 바뀌는 static은 `s_`.
+- **규칙 끄기(suppression)**: 코드 안에서 검사를 끄는 것은 허용하되 **이유가 없으면 막는다.** 이유를 적고 끈 곳은 **작업이 끝날 때 사람에게 바로 알린다**(보고서에도 모은다). 대상: C# `#pragma warning disable`(바로 위 줄 주석에 이유), `[SuppressMessage]`(`Justification`), C++ `// NOLINT(규칙): 이유`·`NOLINTNEXTLINE`·`NOLINTBEGIN/END`. 설정 파일로 규칙을 끈 변경(`.editorconfig`, `rule-keeper.json`)도 사람에게 알린다. 서드 파티 코드는 끄기가 아니라 `rule-keeper.json`의 `exclude`로 뺀다.
+
 ## 이후 일
 
 - C++ 검사기가 끝나면 game-servers의 `Scripts/check-style.ps1`을 rule-keeper로 바꾼다(사용자 결정). 대상 프로젝트에 `rule-keeper.json`과 baseline을 넣는 일은 사용자 확인 뒤에 한다.
