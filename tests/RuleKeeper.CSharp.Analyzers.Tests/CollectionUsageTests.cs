@@ -364,4 +364,29 @@ public sealed class CollectionUsageTests
             "RKCS003:6,RKCS003:7,RKCS003:8,RKCS003:9,RKCS003:10",
             AnalyzerRunner.Describe(diagnostics));
     }
+
+    // LINQ 쿼리 구문(from, join)도 메서드 구문과 같이 여러 개로 다룬다.
+    [TestMethod]
+    public async Task QueryExpressionNeedsPluralAsync()
+    {
+        const string Source = """
+            using System.Collections.Generic;
+            using System.Linq;
+
+            public static class Reader
+            {
+                public static System.Int32 Read(
+                    Dictionary<string, System.Int32> source,
+                    Dictionary<string, System.Int32> joined)
+                {
+                    var values = from pair in source
+                                 join other in joined on pair.Key equals other.Key
+                                 select pair.Value + other.Value;
+                    return values.Sum() + source["a"] + joined["a"];
+                }
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS003:7,RKCS003:8", AnalyzerRunner.Describe(diagnostics));
+    }
 }

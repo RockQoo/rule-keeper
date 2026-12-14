@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace RuleKeeper.CSharp.Analyzers.Infrastructure;
 
 // RKCS003 완화: 컬렉션 타입 변수를 실제로 어떻게 쓰는지 본다(2026-12-15 사용자 결정).
-// 여러 개로 다루는 쓰임(foreach, LINQ 확장 메서드, Count·Add 같은 컬렉션 멤버, 컬렉션 매개변수로 넘김, spread)이 하나라도 있으면
+// 여러 개로 다루는 쓰임(foreach, LINQ 확장 메서드·쿼리 구문, Count·Add 같은 컬렉션 멤버, 컬렉션 매개변수로 넘김, spread)이 하나라도 있으면
 // 복수형이 필요하다. 그런 쓰임 없이 인덱서·키 조회·그 타입 고유 멤버로 하나씩만 다루면 단수 이름을 허용한다.
 // 같은 타입·object 매개변수로 넘김, 반환, 대입은 어느 쪽으로도 세지 않는다.
 internal static class CollectionUsage
@@ -175,6 +175,8 @@ internal static class CollectionUsage
             case MemberAccessExpressionSyntax member when member.Expression == expression:
                 return ClassifyMember(model.GetSymbolInfo(member, cancellationToken).Symbol);
             case CommonForEachStatementSyntax loop when loop.Expression == expression:
+            case FromClauseSyntax from when from.Expression == expression:
+            case JoinClauseSyntax join when join.InExpression == expression:
             case SpreadElementSyntax:
                 return UseKind.Many;
             case ArgumentSyntax argument:
