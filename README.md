@@ -232,3 +232,5 @@ dotnet run --project src/RuleKeeper.Cli -- check --repo .
 ## 라이선스
 
 MIT. [LICENSE](LICENSE)를 본다.
+
+C# 분석기와 빌드 주입 방식 일부는 MIT 라이선스로 공개된 CSharpRuleKeeper에서 가져와 고쳤다. 원본 저작권 고지는 LICENSE에 있다.
