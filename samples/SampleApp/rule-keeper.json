@@ -1,0 +1,7 @@
+{
+  "exclude": ["**/Gen/**"],
+  "csharp": {
+    "targets": ["SampleApp.csproj"],
+    "formatCheck": true
+  }
+}

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RuleKeeper.Cli/RuleKeeper.Cli.csproj" />
+    <Project Path="src/RuleKeeper.Core/RuleKeeper.Core.csproj" />
+    <Project Path="src/RuleKeeper.CSharp.Analyzers/RuleKeeper.CSharp.Analyzers.csproj" />
+    <Project Path="src/RuleKeeper.CSharp/RuleKeeper.CSharp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RuleKeeper.CSharp.Analyzers.Tests/RuleKeeper.CSharp.Analyzers.Tests.csproj" />
+    <Project Path="tests/RuleKeeper.Tests/RuleKeeper.Tests.csproj" />
+  </Folder>
+</Solution>

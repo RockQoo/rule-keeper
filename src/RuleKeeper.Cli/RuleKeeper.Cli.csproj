@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>rule-keeper</AssemblyName>
+    <RootNamespace>RuleKeeper.Cli</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RuleKeeper.Core\RuleKeeper.Core.csproj" />
+    <ProjectReference Include="..\RuleKeeper.CSharp\RuleKeeper.CSharp.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RuleKeeper.Tests" />
+  </ItemGroup>
+</Project>

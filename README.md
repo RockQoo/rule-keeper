@@ -1,0 +1,180 @@
+# rule-keeper
+
+rule-keeper는 코딩 에이전트(Claude Code)가 작업을 끝내기 직전에 코딩 컨벤션을 검사하는 도구다.
+Stop 훅으로 불리고, 새로 생긴 위반이 있으면 작업을 끝내지 못하게 막고 위반 목록을 에이전트에게 돌려준다. 에이전트는 그 목록을 보고 코드를 고친다.
+
+- 검사기는 언어마다 하나씩 붙는다. 지금은 C# 검사기가 있다.
+- 검사는 opt-in이다. 저장소 최상위에 `rule-keeper.json`이 있을 때만 검사한다.
+- 기존 위반은 `rule-keeper-baseline.json`에 적어 두고, 새로 생긴 위반에만 막는다.
+- 막는 기준은 warning 이상이다. info(suggestion)는 보고서에만 적는다.
+- 도구가 없거나 빌드가 실패하거나 시간을 넘기는 등 에이전트가 고칠 수 없는 문제는 막지 않고 사람에게만 알린다.
+
+## 구조
+
+```
+rule-keeper (명령 하나)
+ ├─ RuleKeeper.Core               대상 저장소 찾기, 바뀐 파일, 설정, baseline, 보고서, 종료 코드, Stop 훅
+ ├─ RuleKeeper.CSharp             C# 검사기: 대상을 한 번 빌드하며 분석기와 .NET 내장 검사를 붙인다
+ ├─ RuleKeeper.CSharp.Analyzers   Roslyn 분석기(규칙 RKCS###)
+ └─ RuleKeeper.Cli                rule-keeper 명령
+rules/csharp.globalconfig         C# 규칙 기본값(한 벌만 둔다)
+samples/SampleApp                 규칙을 지킨 코드와 어긴 코드 예제
+```
+
+C# 검사기는 대상 프로젝트 파일을 고치지 않는다. 검사 빌드 한 번에만 분석기, 규칙 설정, 결과 기록 target을 붙이고, 빌드 결과(SARIF)를 읽어 위반을 모은다.
+진단이 0개라는 것만으로 통과라고 하지 않는다. 프로젝트마다 분석기가 실제로 돌았는지 확인하고, 돌지 않은 프로젝트가 있으면 실행하지 못한 것(종료 코드 2)으로 본다.
+
+## 빌드
+
+.NET 10 SDK가 필요하다.
+
+```powershell
+dotnet build RuleKeeper.slnx
+dotnet test RuleKeeper.slnx
+```
+
+실행 파일은 다음 명령으로 `dist/rule-keeper/`에 만든다. 이 폴더에는 `rule-keeper.exe`와 함께 `analyzers/`, `rules/`, `build/`가 들어간다.
+
+```powershell
+powershell -File tools/publish.ps1
+```
+
+## 명령
+
+| 명령 | 하는 일 |
+|---|---|
+| `rule-keeper check [--repo <경로>] [--changed-only]` | 검사한다. `--changed-only`면 git에서 바뀐 파일의 위반만 막는다 |
+| `rule-keeper baseline [--repo <경로>]` | 지금 있는 warning 이상 위반을 `rule-keeper-baseline.json`에 적는다 |
+| `rule-keeper hook` | Claude Code Stop 훅. stdin으로 훅 JSON을 받고 stdout으로 답 JSON을 쓴다 |
+| `rule-keeper doctor [--repo <경로>]` | 설치 파일, git, dotnet SDK, 대상 설정을 확인한다 |
+| `rule-keeper version` | 버전을 쓴다 |
+
+`--repo`가 없으면 지금 폴더에서 위로 올라가며 `rule-keeper.json`이 있는 첫 폴더를 쓴다.
+결과는 `<대상>/.rule-keeper/report.md`와 `report.json`에 쓴다. 이 폴더에는 `*`만 든 `.gitignore`를 함께 만든다.
+
+## 종료 코드
+
+| 코드 | 뜻 |
+|---|---|
+| `0` | 통과. 검사가 끝까지 돌았고 막을 위반이 없다 |
+| `1` | 위반. warning 이상의 새 위반이 있다 |
+| `2` | 실행하지 못함. 설정 오류, 도구 없음, 빌드 실패, 컴파일 오류, 시간 초과 등 |
+
+`hook` 명령은 언제나 0으로 끝나고, 막을지 여부는 답 JSON으로 알린다.
+
+## 훅 설정
+
+사용자 전역 `~/.claude/settings.json`에 Stop 훅 하나만 건다. 훅은 어느 세션에서나 불리므로 할 일이 없으면 곧바로 끝난다.
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<rule-keeper 경로>/rule-keeper.exe hook",
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+훅이 하는 일은 다음과 같다.
+
+1. 환경 변수 `RULE_KEEPER_DISABLE=1`이면 아무것도 하지 않는다(비상 스위치).
+2. 세션 위치(`cwd`)가 git 저장소 안이면 그 저장소를 본다. 저장소가 아닌 작업 공간이면 아래 두 단계까지의 하위 저장소를 찾는다.
+3. `rule-keeper.json`이 없는 저장소와 코드 파일이 바뀌지 않은 저장소는 건너뛴다.
+   바뀐 파일은 작업 트리의 변경과, 마지막으로 확인한 커밋(없으면 push하지 않은 커밋의 시작점) 뒤에 커밋된 변경이다.
+4. 마지막으로 통과한 뒤 바뀐 것이 없으면 다시 검사하지 않는다. 도구 버전, 규칙 파일, HEAD, 설정, baseline, 바뀐 파일 내용을 묶은 지문으로 판단한다.
+5. 바뀐 파일의 위반 중 baseline에 없는 warning 이상 위반이 있으면 막고 목록과 고치는 법을 돌려준다.
+6. 같은 세션에서 연속 3번 막은 뒤에는 더 막지 않고, 남은 위반을 사람에게 알린다(`systemMessage`).
+7. 검사를 끝내지 못하면(종료 코드 2에 해당) 막지 않고 사람에게만 알린다.
+
+훅 상태는 `<대상>/.rule-keeper/hook-state.json`에 남는다. 검사 빌드가 오래 걸리는 저장소는 `timeout`을 넉넉하게 둔다.
+
+## rule-keeper.json
+
+대상 저장소 최상위에 둔다. 이 파일이 있어야 검사한다.
+
+```json
+{
+  "exclude": ["**/Gen/**"],
+  "timeoutSeconds": 600,
+  "csharp": {
+    "targets": ["Server/Server.slnx", "Tools/Bot/Bot.csproj"],
+    "configuration": "Debug",
+    "formatCheck": false
+  }
+}
+```
+
+| 키 | 기본값 | 뜻 |
+|---|---|---|
+| `languages` | 언어 구역이 있는 언어 | 켤 언어 목록(`["csharp"]`) |
+| `exclude` | `[]` | 보고하지 않을 경로 패턴. `**`, `*`, `?`를 쓴다. `/`가 없는 패턴은 어느 폴더에서나 맞는다 |
+| `timeoutSeconds` | 600 | 검사 한 번의 시간 상한(1-86400) |
+| `csharp` | - | C# 검사기 설정. 이 구역이 있으면 C# 검사를 켠다 |
+| `csharp.targets` | 최상위의 `.sln`/`.slnx` 하나, 없으면 `.csproj` 하나 | 검사 빌드할 솔루션이나 프로젝트 |
+| `csharp.configuration` | `Debug` | 검사 빌드의 구성 |
+| `csharp.formatCheck` | `false` | `true`면 `dotnet format whitespace`로 공백 서식도 확인한다(규칙 ID `WHITESPACE`) |
+
+모르는 키가 있으면 설정 오류(종료 코드 2)로 본다. 언어는 최상위에 언어 이름의 구역을 하나 더해서 늘린다.
+
+생성 코드(`**/obj/**`, `**/bin/**`, `*.g.cs`, `*.designer.cs` 등)는 언제나 보고하지 않는다.
+바뀐 파일만 볼 때는 바뀐 파일이 든 폴더의 대상만 검사 빌드한다. 바뀐 파일 중 하나라도 어느 대상 폴더에도 들지 않으면 모든 대상을 빌드한다.
+
+## baseline
+
+규칙을 처음 켤 때 이미 있는 위반은 baseline에 적어 둔다.
+
+```powershell
+rule-keeper baseline --repo <대상 경로>
+```
+
+`rule-keeper-baseline.json`은 대상 저장소에 커밋한다. 위반마다 지문을 남기고, 지문은 규칙 ID, 파일 경로, 그 줄의 내용(앞뒤 공백을 자르고 연속 공백을 하나로 줄인 것)으로 만든다.
+줄 번호는 지문에 넣지 않으므로 위에 줄이 늘거나 줄어도 같은 위반으로 알아본다. 같은 지문이 여러 번 나오면 개수를 세고, baseline에 적힌 개수보다 많아진 만큼을 새 위반으로 본다.
+
+## 규칙
+
+C# 규칙은 [docs/rules-csharp.md](docs/rules-csharp.md)에 자세히 적었다.
+
+| ID | 규칙 | 기본 심각도 |
+|---|---|---|
+| RKCS001 | public 인스턴스 필드 금지(struct는 예외) | error |
+| RKCS002 | bool 이름은 is/has/can/should/needs로 시작 | warning |
+| RKCS003 | 컬렉션 이름은 복수형 | warning |
+| RKCS004 | 식별자 문자열 대신 `nameof` | warning |
+| RKCS005 | 매직 넘버 금지 | warning |
+| RKCS006 | 메서드 길이 30줄 초과 warning, 100줄 초과 error | |
+| RKCS007 | 타입 길이 300줄 초과 warning, 500줄 초과 error | |
+| RKCS008 | 접근 한정자를 항상 적는다(기본값이어도 `private`, `internal`) | warning |
+| RKCS009 | 코드 줄 끝 주석 금지 | warning |
+| RKCS010 | 연속된 빈 줄 금지 | warning |
+| RKCS011 | `int`→`Int32`, `long`→`Int64`, `short`→`Int16`, `byte`→`Byte` 등 | warning |
+| RKCS012 | 줄 길이 120자 초과 | warning |
+| RKCS013 | 인터페이스 `I...`, 특성 `...Attribute`, 추상 클래스 `...Base`, 비동기 메서드 `...Async` | warning |
+| RKCS014 | 필드 접두사: 인스턴스 `_camel`, static `s_camel`, thread static `t_camel` | error |
+| RKCS015 | 소스 파일 길이 500줄 초과 warning, 1000줄 초과 error | |
+| IDE0007 | 지역 변수는 어디서나 `var` | warning |
+| IDE0044 | 바뀌지 않는 필드는 `readonly` | warning |
+| IDE0250, IDE0251 | `readonly struct`, `readonly` 멤버 | warning |
+| CA1852 | 상속하지 않는 internal 클래스는 `sealed` | warning |
+
+규칙 기본값은 `rules/csharp.globalconfig`에만 있다. 대상 프로젝트의 `.editorconfig`에 같은 키를 적으면 프로젝트 값이 이긴다.
+
+## 자기 검사
+
+rule-keeper 자신의 C# 코드도 같은 규칙을 지킨다. 저장소 최상위의 `rule-keeper.json`이 자기 솔루션을 대상으로 하고, `samples/`는 뺀다.
+
+```powershell
+dotnet run --project src/RuleKeeper.Cli -- check --repo .
+```
+
+## 라이선스
+
+MIT. [LICENSE](LICENSE)를 본다.

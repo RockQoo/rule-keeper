@@ -1,0 +1,18 @@
+{
+  "name": "rule-keeper",
+  "commands": [
+    {
+      "name": "test",
+      "cmd": "dotnet test RuleKeeper.slnx --nologo",
+      "summary": "(통과|Passed)[!:]?\\s+\\d+"
+    },
+    {
+      "name": "build",
+      "cmd": "dotnet build RuleKeeper.slnx --nologo -warnaserror"
+    },
+    {
+      "name": "self-check",
+      "cmd": "dotnet run --project src/RuleKeeper.Cli -- check --repo ."
+    }
+  ]
+}

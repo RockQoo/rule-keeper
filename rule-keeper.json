@@ -1,0 +1,8 @@
+{
+  "exclude": ["samples/**"],
+  "csharp": {
+    "targets": ["RuleKeeper.slnx"],
+    "configuration": "Release",
+    "formatCheck": true
+  }
+}

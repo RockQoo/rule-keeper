@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>RuleKeeper.CSharp</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RuleKeeper.Core\RuleKeeper.Core.csproj" />
+    <!-- 분석기는 이 어셈블리가 쓰지 않는다. 빌드 순서만 맞추고 결과 DLL을 analyzers/로 복사한다. -->
+    <ProjectReference Include="..\RuleKeeper.CSharp.Analyzers\RuleKeeper.CSharp.Analyzers.csproj"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\RuleKeeper.CSharp.Analyzers\bin\$(Configuration)\netstandard2.0\RuleKeeper.CSharp.Analyzers.dll"
+          Link="analyzers\RuleKeeper.CSharp.Analyzers.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+    <None Include="RuleKeeper.CSharp.targets"
+          Link="build\RuleKeeper.CSharp.targets"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\rules\csharp.globalconfig"
+          Link="rules\csharp.globalconfig"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RuleKeeper.Tests" />
+  </ItemGroup>
+</Project>

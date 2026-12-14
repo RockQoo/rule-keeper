@@ -1,0 +1,92 @@
+using RuleKeeper.Core.Processes;
+
+namespace RuleKeeper.Core.Git;
+
+// 저장소 찾기와 바뀐 파일 목록. 경로는 저장소 기준 상대 경로이고 구분자는 '/'다.
+public static class GitClient
+{
+    private const string GitDirectory = ".git";
+    private const Int32 StatusCodeLength = 3;
+
+    private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(30);
+
+    // 이 폴더나 위 폴더 중 .git(폴더 또는 파일)이 있는 첫 폴더.
+    public static string? FindRepoRoot(string directory)
+    {
+        for (var current = new DirectoryInfo(directory); current is not null; current = current.Parent)
+        {
+            var marker = Path.Combine(current.FullName, GitDirectory);
+            if (Directory.Exists(marker) || File.Exists(marker))
+            {
+                return current.FullName;
+            }
+        }
+
+        return null;
+    }
+
+    public static bool IsRepoRoot(string directory)
+    {
+        var marker = Path.Combine(directory, GitDirectory);
+        return Directory.Exists(marker) || File.Exists(marker);
+    }
+
+    public static async Task<string?> GetHeadAsync(string repoRoot, CancellationToken token)
+    {
+        var result = await RunAsync(repoRoot, ["rev-parse", "--verify", "--quiet", "HEAD"], token);
+        return result.ExitCode == 0 ? result.Output.Trim() : null;
+    }
+
+    // 작업 트리에서 바뀌었거나 새로 생긴 파일(지운 파일은 뺀다). 스테이징 여부는 묻지 않는다.
+    public static async Task<IReadOnlyList<string>> GetWorkingChangesAsync(string repoRoot, CancellationToken token)
+    {
+        string[] arguments = ["status", "--porcelain=v1", "-z", "-uall", "--no-renames"];
+        var result = await RunAsync(repoRoot, arguments, token);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git status가 실패했다: {result.Summarize(maxLines: 2)}");
+        }
+
+        return [.. result.Output
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(entry => entry.Length > StatusCodeLength && !entry.StartsWith(" D", StringComparison.Ordinal))
+            .Where(entry => !entry.StartsWith("D ", StringComparison.Ordinal))
+            .Select(entry => entry[StatusCodeLength..])
+            .Distinct(StringComparer.Ordinal)];
+    }
+
+    // fromCommit 뒤 커밋들에서 더해지거나 바뀐 파일.
+    public static async Task<IReadOnlyList<string>> GetCommittedChangesAsync(
+        string repoRoot,
+        string fromCommit,
+        CancellationToken token)
+    {
+        string[] arguments = ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", fromCommit, "HEAD"];
+        var result = await RunAsync(repoRoot, arguments, token);
+        if (result.ExitCode != 0)
+        {
+            return [];
+        }
+
+        return [.. result.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
+    }
+
+    public static async Task<bool> IsAncestorAsync(string repoRoot, string commit, CancellationToken token)
+    {
+        var result = await RunAsync(repoRoot, ["merge-base", "--is-ancestor", commit, "HEAD"], token);
+        return result.ExitCode == 0;
+    }
+
+    // 원격 추적 가지가 있으면 그것과 HEAD의 공통 조상(아직 push하지 않은 커밋의 시작점).
+    public static async Task<string?> GetUpstreamBaseAsync(string repoRoot, CancellationToken token)
+    {
+        var result = await RunAsync(repoRoot, ["merge-base", "HEAD", "@{upstream}"], token);
+        return result.ExitCode == 0 ? result.Output.Trim() : null;
+    }
+
+    private static Task<ProcessResult> RunAsync(string repoRoot, string[] arguments, CancellationToken token)
+    {
+        string[] commonArguments = ["-C", repoRoot, "-c", "core.quotepath=false"];
+        return ProcessRunner.RunAsync("git", [.. commonArguments, .. arguments], repoRoot, s_timeout, token);
+    }
+}

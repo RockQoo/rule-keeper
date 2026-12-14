@@ -1,0 +1,48 @@
+<Project>
+  <!--
+    rule-keeper가 검사 빌드 한 번에만 CustomAfterMicrosoftCommonTargets로 가져온다. 대상 프로젝트는 이 파일을 모른다.
+    필요한 속성: RuleKeeperAnalyzerPath, RuleKeeperGlobalConfig, RuleKeeperResultsRoot.
+  -->
+  <PropertyGroup>
+    <RuleKeeperRunKey>$(MSBuildProjectName)-$(TargetFramework)-$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)'))</RuleKeeperRunKey>
+    <RuleKeeperResultBase Condition="'$(RuleKeeperResultsRoot)' != ''">$([MSBuild]::NormalizePath('$(RuleKeeperResultsRoot)', '$(RuleKeeperRunKey)'))</RuleKeeperResultBase>
+    <ErrorLog Condition="'$(RuleKeeperResultBase)' != ''">$(RuleKeeperResultBase).sarif,version=2.1</ErrorLog>
+    <RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>
+    <RunAnalyzers>true</RunAnalyzers>
+    <!-- 분석기에게 rule-keeper 검사 빌드임을 알린다. error 진단은 원래 심각도를 담은 warning으로 나와
+         참조하는 프로젝트의 빌드를 멈추지 않는다. -->
+    <RuleKeeperStandalone>true</RuleKeeperStandalone>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);$(RuleKeeperRuleIds)</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <Target Name="RuleKeeperValidatePaths"
+          BeforeTargets="CoreCompile"
+          Condition="'$(Language)' == 'C#' And (!Exists('$(RuleKeeperAnalyzerPath)') Or !Exists('$(RuleKeeperGlobalConfig)'))">
+    <Error Text="rule-keeper 분석기나 규칙 묶음을 찾지 못했다. rule-keeper 명령으로 검사한다." />
+  </Target>
+
+  <ItemGroup Condition="'$(Language)' == 'C#'">
+    <Analyzer Include="$(RuleKeeperAnalyzerPath)" Condition="Exists('$(RuleKeeperAnalyzerPath)')" />
+    <!-- is_global = true인 파일은 EditorConfigFiles로 넘겨도 컴파일러가 전역 분석기 설정으로 읽는다. -->
+    <EditorConfigFiles Include="$(RuleKeeperGlobalConfig)" Condition="Exists('$(RuleKeeperGlobalConfig)')" />
+    <CompilerVisibleProperty Include="IsTestProject" />
+    <CompilerVisibleProperty Include="RuleKeeperStandalone" />
+  </ItemGroup>
+
+  <!-- 끝까지 분석했다는 증거: C# 프로젝트·TFM 빌드가 시작하면 .started, 컴파일을 마치면 .completed를 쓴다.
+       rule-keeper가 두 묶음과 SARIF를 비교한다. -->
+  <Target Name="RuleKeeperRecordStart"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(RuleKeeperResultBase)' != '' And '$(Language)' == 'C#'">
+    <WriteLinesToFile File="$(RuleKeeperResultBase).started"
+                      Lines="$([MSBuild]::Escape('$(MSBuildProjectFullPath)'));$([MSBuild]::Escape('$(TargetFramework)'));$([MSBuild]::Escape('$(RuleKeeperResultBase).sarif'))"
+                      Overwrite="true"
+                      Encoding="utf-8" />
+  </Target>
+
+  <Target Name="RuleKeeperRecordCompleted"
+          AfterTargets="CoreCompile"
+          Condition="'$(RuleKeeperResultBase)' != '' And '$(Language)' == 'C#'">
+    <WriteLinesToFile File="$(RuleKeeperResultBase).completed" Lines="completed" Overwrite="true" />
+  </Target>
+</Project>

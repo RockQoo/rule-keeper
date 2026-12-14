@@ -1,0 +1,110 @@
+using RuleKeeper.CSharp.Analyzers.Rules;
+
+namespace RuleKeeper.CSharp.Analyzers.Tests;
+
+[TestClass]
+public sealed class NamingRuleTests
+{
+    [TestMethod]
+    public async Task BooleanNamesNeedStatePrefixAsync()
+    {
+        const string Source = """
+            public sealed class Door
+            {
+                private bool _open;
+                private bool _isLocked;
+
+                public bool Open => _open;
+
+                public bool IsClosed => !_open && !_isLocked;
+
+                public bool TryOpen(out bool opened)
+                {
+                    var ready = true;
+                    opened = ready;
+                    return opened;
+                }
+            }
+            """;
+        var diagnostics = await AnalyzerRunner.RunAsync(new BooleanNameAnalyzer(), Source);
+        Assert.AreEqual("RKCS002:3,RKCS002:6,RKCS002:12", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    [TestMethod]
+    public async Task CollectionNamesArePluralAsync()
+    {
+        const string Source = """
+            using System.Collections.Generic;
+
+            public sealed class Bag
+            {
+                private readonly List<string> _item = new();
+                private readonly List<string> _names = new();
+                private readonly List<string> _children = new();
+                private readonly string _title = "a";
+
+                public IReadOnlyList<string> Items => _item;
+            }
+            """;
+        var diagnostics = await AnalyzerRunner.RunAsync(new CollectionNameAnalyzer(), Source);
+        Assert.AreEqual("RKCS003:5", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    [TestMethod]
+    public async Task TypeAndAsyncNamingPatternsAsync()
+    {
+        const string Source = """
+            using System.Threading.Tasks;
+
+            public interface Store { }
+            public interface IStore { }
+            public sealed class Marker : System.Attribute { }
+            public sealed class MarkerAttribute : System.Attribute { }
+            public abstract class Animal { }
+            public abstract class AnimalBase { }
+
+            public sealed class Saver
+            {
+                public Task Save() => Task.CompletedTask;
+                public Task SaveAsync() => Task.CompletedTask;
+            }
+            """;
+        var diagnostics = await AnalyzerRunner.RunAsync(new RequiredNamingAnalyzer(), Source);
+        Assert.AreEqual("RKCS013:3,RKCS013:5,RKCS013:7,RKCS013:12", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    [TestMethod]
+    public async Task TopLevelStatementsEntryPointIsNotReportedAsync()
+    {
+        const string Source = """
+            await System.Threading.Tasks.Task.Delay(1);
+            """;
+        var diagnostics = await AnalyzerRunner.RunAsync(
+            new RequiredNamingAnalyzer(),
+            Source,
+            outputKind: Microsoft.CodeAnalysis.OutputKind.ConsoleApplication);
+        Assert.AreEqual(string.Empty, AnalyzerRunner.Describe(diagnostics));
+    }
+
+    [TestMethod]
+    public async Task FieldPrefixMatchesStorageKindAsync()
+    {
+        const string Source = """
+            public sealed class Counter
+            {
+                private System.Int32 count;
+                private System.Int32 _total;
+                private static System.Int32 shared;
+                private static System.Int32 s_all;
+                [System.ThreadStatic] private static System.Int32 s_local;
+                [System.ThreadStatic] private static System.Int32 t_local;
+                internal System.Int32 _Bad;
+                private const System.Int32 Limit = 1;
+
+                public System.Int32 Sum => count + _total + shared + s_all + s_local + t_local + _Bad + Limit;
+            }
+            """;
+        var diagnostics = await AnalyzerRunner.RunAsync(new FieldPrefixAnalyzer(), Source);
+        Assert.AreEqual("RKCS014:3,RKCS014:5,RKCS014:7,RKCS014:9", AnalyzerRunner.Describe(diagnostics));
+    }
+}
