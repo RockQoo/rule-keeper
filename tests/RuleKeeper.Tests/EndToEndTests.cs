@@ -125,7 +125,9 @@ public sealed partial class EndToEndTests
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
             var relative = Path.GetRelativePath(source, file);
-            var isOutput = relative.Split(Path.DirectorySeparatorChar)[0] is "bin" or "obj" or ".rule-keeper";
+            var isOutput = relative
+                .Split(Path.DirectorySeparatorChar)
+                .Any(part => part is "bin" or "obj" or ".rule-keeper");
             if (!isOutput)
             {
                 var destination = Path.Combine(target, relative);

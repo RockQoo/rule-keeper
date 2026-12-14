@@ -76,6 +76,9 @@ internal static class CheckBuild
             "-p:EnforceCodeStyleInBuild=true",
             "-p:EnableNETAnalyzers=true",
             "-p:CodeAnalysisTreatWarningsAsErrors=false",
+            // MSBuild가 기록된 경고를 모두 오류로 바꾸면 컴파일러가 WarningsNotAsErrors로 경고로 낸 규칙 진단도
+            // 오류가 되어 컴파일이 실패하고, 참조하는 프로젝트가 분석되지 못한다. 대상 코드의 컴파일 오류는 그대로 남는다.
+            "-p:MSBuildTreatWarningsAsErrors=false",
             "-p:UseSharedCompilation=false",
         ];
     }
