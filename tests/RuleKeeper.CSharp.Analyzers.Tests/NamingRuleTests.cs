@@ -30,6 +30,26 @@ public sealed class NamingRuleTests
         Assert.AreEqual("RKCS002:3,RKCS002:6,RKCS002:12", AnalyzerRunner.Describe(diagnostics));
     }
 
+    // bool을 돌려주는 메서드는 out 매개변수가 없어도 Try로 시작할 수 있다(2026-12-15 사용자 결정). 속성은 그대로다.
+    [TestMethod]
+    public async Task BooleanMethodsMayStartWithTryAsync()
+    {
+        const string Source = """
+            public sealed class Registry
+            {
+                public bool TryRemove(string id) => id.Length > 0;
+
+                public bool Remove(string id) => id.Length > 0;
+
+                public bool Tryhard(string id) => id.Length > 0;
+
+                public bool TryReady => true;
+            }
+            """;
+        var diagnostics = await AnalyzerRunner.RunAsync(new BooleanNameAnalyzer(), Source);
+        Assert.AreEqual("RKCS002:5,RKCS002:7,RKCS002:9", AnalyzerRunner.Describe(diagnostics));
+    }
+
     [TestMethod]
     public async Task CollectionNamesArePluralAsync()
     {

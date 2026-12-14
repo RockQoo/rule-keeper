@@ -9,7 +9,7 @@ using RuleKeeper.CSharp.Analyzers.Infrastructure;
 
 namespace RuleKeeper.CSharp.Analyzers.Rules;
 
-// RKCS002: bool 이름은 is, has, can, should, needs로 시작한다.
+// RKCS002: bool 이름은 is, has, can, should, needs로 시작한다. bool 메서드는 Exists, Contains, Try도 쓸 수 있다.
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
 {
@@ -17,7 +17,18 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
 
     private static readonly string[] s_statePrefixes = { "is", "has", "can", "should", "needs" };
     private static readonly string[] s_memberPrefixes = { "Is", "Has", "Can", "Should", "Needs" };
-    private static readonly string[] s_methodPrefixes = { "Is", "Has", "Can", "Should", "Needs", "Exists", "Contains" };
+    // Try는 out 매개변수가 없어도 된다(ConcurrentDictionary.TryAdd, Monitor.TryEnter처럼).
+    private static readonly string[] s_methodPrefixes =
+    {
+        "Is",
+        "Has",
+        "Can",
+        "Should",
+        "Needs",
+        "Exists",
+        "Contains",
+        TryPrefix,
+    };
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         ImmutableArray.Create(RuleDefinitions.s_booleanName);
@@ -110,8 +121,7 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
         var method = context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken);
         if (method is null ||
             !SymbolFacts.IsBoolean(method.ReturnType) ||
-            SymbolFacts.IsExternalContract(method) ||
-            IsTryPatternMethod(method))
+            SymbolFacts.IsExternalContract(method))
         {
             return;
         }
@@ -139,12 +149,6 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
             symbolKind,
             reportedName,
             string.Join(", ", prefixes)));
-    }
-
-    private static bool IsTryPatternMethod(IMethodSymbol method)
-    {
-        return HasWordPrefix(method.Name, TryPrefix) &&
-            method.Parameters.Any(parameter => parameter.RefKind == RefKind.Out);
     }
 
     private static bool HasWordPrefix(string name, string prefix)

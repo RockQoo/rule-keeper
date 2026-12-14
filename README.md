@@ -197,8 +197,8 @@ C# 규칙은 [docs/rules-csharp.md](docs/rules-csharp.md)에 자세히 적었다
 | ID | 규칙 | 기본 심각도 |
 |---|---|---|
 | RKCS001 | public 인스턴스 필드 금지(struct는 예외) | error |
-| RKCS002 | bool 이름은 is/has/can/should/needs로 시작 | warning |
-| RKCS003 | 컬렉션 이름은 복수형 | warning |
+| RKCS002 | bool 이름은 is/has/can/should/needs로 시작(bool 메서드는 Exists/Contains/Try도) | warning |
+| RKCS003 | 컬렉션 이름은 복수형(사전형 변수를 키로 하나씩만 꺼내 쓰면 단수도 된다) | warning |
 | RKCS004 | 식별자 문자열 대신 `nameof` | warning |
 | RKCS005 | 매직 넘버 금지 | warning |
 | RKCS006 | 메서드 길이 30줄 초과 warning, 100줄 초과 error | |

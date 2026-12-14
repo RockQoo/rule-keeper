@@ -49,8 +49,8 @@ rule-keeper (명령 하나)
 | ID | 규칙 | 기본 |
 |---|---|---|
 | RKCS001 | public 인스턴스 필드 금지. **struct는 예외**(패킷, 데이터 행) | error |
-| RKCS002 | bool 이름은 `is`/`has`/`can`/`should`/`needs`로 시작 | warning |
-| RKCS003 | 컬렉션 이름은 복수형 | warning |
+| RKCS002 | bool 이름은 `is`/`has`/`can`/`should`/`needs`로 시작. bool 메서드는 `Exists`/`Contains`/`Try`도 된다(`Try`는 out 매개변수가 없어도 된다, 2026-12-15 사용자 결정) | warning |
+| RKCS003 | 컬렉션 이름은 복수형. 단, 사전형 타입 변수를 키로 하나씩만 꺼내 쓰면 단수 이름도 된다(쓰임으로 판단, 2026-12-15 사용자 결정) | warning |
 | RKCS004 | 식별자 문자열 대신 `nameof` | warning |
 | RKCS005 | 매직 넘버 금지 | warning |
 | RKCS006 | 메서드 길이 30줄 초과 warning, 100줄 초과 error | |
@@ -88,7 +88,13 @@ rule-keeper (명령 하나)
 
 - **규칙 기본값은 C#은 MS 기본값, C++은 대중적 관례를 따른다.** 사용자가 고른 엄격 규칙(위 표)은 그대로 둔다.
 - **공백 서식 검사(`dotnet format whitespace`)는 기본으로 켠다.** 서식 기준은 MS 기본값이다: switch의 case는 한 단계 들여쓰고, case 아래 블록은 case보다 한 단계 안, `break`는 블록 안. object initializer는 여러 줄.
-- **규칙 표에 예외를 더하지 않는다**(원본 동작 그대로). 매직 넘버는 이름 붙은 인수·속성 대입도 걸리고, 복수형은 바이트 버퍼·다차원 배열·`IEnumerable` 객체도 걸리고, bool 이름은 bool을 읽는 메서드도 걸리고, `abstract record`도 `...Base`다. 예외를 두면 더 헷갈린다는 사용자 판단.
+- **규칙 표에 예외를 더하지 않는다**(원본 동작 그대로). 매직 넘버는 이름 붙은 인수·속성 대입도 걸리고, 복수형은 바이트 버퍼·다차원 배열도 걸리고, bool 이름은 bool을 읽는 메서드도 걸리고, `abstract record`도 `...Base`다. 예외를 두면 더 헷갈린다는 사용자 판단.
+- **RKCS003은 선언 타입이 아니라 쓰임으로 판단한다**(2026-12-15 사용자 결정). 타입 이름 예외 목록은 두지 않는다.
+  - 여러 개로 다루는 쓰임이 하나라도 있으면 복수형: `foreach` 대상, 컬렉션 인터페이스나 배열을 받는 확장 메서드(LINQ), `Count`·`Length`·`Add`·`Remove`처럼 컬렉션 인터페이스 멤버, 다른 컬렉션 타입 매개변수로 넘김, spread(`..x`), 범위 인덱스(`x[1..]`), 컬렉션 초기화(`{ 1, 2 }`, `[a, b]`).
+  - 단건 접근: 인덱서, `TryGetValue`·`ContainsKey`·`GetValueOrDefault`, 키 초기화(`{ ["id"] = 1 }`), 컬렉션 인터페이스에서 오지 않은 그 타입 고유 멤버(`AsObject`, `ToJsonString` 등).
+  - 세지 않는 쓰임: 같은 타입이나 object 매개변수로 넘김, 반환, 대입, 패턴 검사 등. **단건 접근이 하나 이상 있고** 여러 개로 다루는 쓰임이 없어야 단수 이름이 된다(세지 않는 쓰임만 있으면 복수형).
+  - 쓰임을 아는 범위: 지역 변수(그 멤버 안), 본문이 있는 메서드·람다·지역 함수의 매개변수(그 본문), private 필드·속성(partial이 아닌 그 타입 안). 공개 필드·속성, 위치 record 매개변수, 본문 없는 매개변수는 쓰임을 몰라 복수형을 요구한다. 이름이 `_`뿐인 버림 매개변수는 보지 않는다.
+  - 완화는 `IDictionary`·`IReadOnlyDictionary`를 구현한 사전형 타입(`JsonObject`, `Dictionary` 등)만 받는다. `List`·배열처럼 정수 위치로 읽는 컨테이너는 인덱서만 써도 복수형이다(`CollectionUsage.CanRelax` 한 곳에서 바꾼다).
 - **static readonly도 `s_`**(C#, MS 규칙). C++은 바뀌지 않는 static은 `kPascal`, 바뀌는 static은 `s_`.
 - **규칙 끄기(suppression)**: 코드 안에서 검사를 끄는 것은 허용하되 **이유가 없으면 막는다.** 이유를 적고 끈 곳은 **작업이 끝날 때 사람에게 바로 알린다**(보고서에도 모은다). 대상: C# `#pragma warning disable`(바로 위 줄 주석에 이유), `[SuppressMessage]`(`Justification`), C++ `// NOLINT(규칙): 이유`·`NOLINTNEXTLINE`·`NOLINTBEGIN/END`. 설정 파일로 규칙을 끈 변경(`.editorconfig`, `rule-keeper.json`)도 사람에게 알린다.
   - C++ 이유는 **끄는 줄 안에 한 줄로** 쓴다(`// NOLINTBEGIN(검사): 이유`). 위 줄 주석은 이유로 보지 않는다(2026-12-14 사용자 결정: 한 줄이 깔끔하다). C#은 `#pragma`가 주석이 아니고 줄 끝 주석이 RKCS009에 걸리므로 바로 위 줄 주석이다. 서드 파티 코드는 끄기가 아니라 `rule-keeper.json`의 `exclude`로 뺀다.

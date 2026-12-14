@@ -29,8 +29,8 @@ dotnet_diagnostic.IDE0007.severity = suggestion
 | ID | 규칙 | 기본 심각도 |
 |---|---|---|
 | [RKCS001](#rkcs001) | public 인스턴스 필드 금지(struct는 예외) | error |
-| [RKCS002](#rkcs002) | bool 이름은 is/has/can/should/needs로 시작 | warning |
-| [RKCS003](#rkcs003) | 컬렉션 이름은 복수형 | warning |
+| [RKCS002](#rkcs002) | bool 이름은 is/has/can/should/needs로 시작(bool 메서드는 Exists/Contains/Try도) | warning |
+| [RKCS003](#rkcs003) | 컬렉션 이름은 복수형(사전형 변수를 키로 하나씩만 꺼내 쓰면 단수도 된다) | warning |
 | [RKCS004](#rkcs004) | 식별자 문자열 대신 `nameof` | warning |
 | [RKCS005](#rkcs005) | 매직 넘버 금지 | warning |
 | [RKCS006](#rkcs006) | 메서드 길이 | 30줄 초과 warning, 100줄 초과 error |
@@ -88,12 +88,35 @@ public sealed class Player
 ### RKCS002
 
 bool 필드, 지역 변수, 매개변수는 `is`, `has`, `can`, `should`, `needs`로 시작한다.
-속성은 `Is`, `Has`, `Can`, `Should`, `Needs`로 시작하고, bool을 돌려주는 메서드는 여기에 `Exists`, `Contains`도 쓸 수 있다.
+속성은 `Is`, `Has`, `Can`, `Should`, `Needs`로 시작하고, bool을 돌려주는 메서드는 여기에 `Exists`, `Contains`, `Try`도 쓸 수 있다.
+메서드의 `Try`는 out 매개변수가 없어도 된다(`TryRemove(string id)`, `TryAdd(key, value)`). `Tryhard`처럼 `Try` 뒤가 대문자로 이어지지 않으면 앞말로 보지 않는다. 속성의 `TryX`는 여전히 위반이다.
 필드 접두사(`_`, `s_`, `t_`)는 떼고 본다. override와 인터페이스 구현처럼 이름을 바꿀 수 없는 곳은 대상이 아니다.
 
 ### RKCS003
 
 배열과 `IEnumerable`을 구현한 타입(`string`은 빼고)의 이름은 복수형으로 쓴다. `items`, `players`, `entries`는 준수이고 `list`, `found`, `selected`는 위반이다.
+
+다만 선언 타입만 보지 않고 변수를 실제로 어떻게 쓰는지 본다. `IDictionary`·`IReadOnlyDictionary`를 구현한 사전형 타입(`JsonObject`, `Dictionary` 등)의 변수를 키로 하나씩만 꺼내 쓰면 단수 이름도 된다.
+
+```csharp
+// 단건 접근만 한다: item 그대로 둔다
+JsonObject item = reply["result"]![0]!.AsObject();
+var name = item["name"]!.GetValue<string>();
+
+// 여러 개로 다룬다: fields처럼 복수형이 필요하다
+JsonObject fields = reply["result"]![1]!.AsObject();
+foreach (var pair in fields)
+{
+}
+```
+
+- 여러 개로 다루는 쓰임(하나라도 있으면 복수형): `foreach` 대상, 컬렉션 인터페이스나 배열을 받는 확장 메서드(LINQ의 `Select`, `Any`, `Count()` 등), `Count`·`Length`·`LongLength`와 컬렉션 인터페이스를 구현한 멤버(`Add`, `Remove`, `Clear`, `Contains` 등), 자기와 다른 컬렉션 타입 매개변수로 넘김(`IEnumerable<T>` 등), spread(`[.. x]`), 범위 인덱스(`x[1..]`), 컬렉션 초기화(`new() { 1, 2 }`, `[a, b]`).
+- 단건 접근: 인덱서(`x["key"]`, `x?["key"]`), `TryGetValue`·`ContainsKey`·`GetValueOrDefault`, 키 초기화(`new JsonObject { ["id"] = 1 }`), 컬렉션 인터페이스에서 오지 않은 그 타입 고유 멤버(`AsObject()`, `ToJsonString()`, `DeepClone()` 등).
+- 세지 않는 쓰임: 같은 타입이나 `object` 매개변수로 넘김, 반환, 대입, 패턴 검사, `object` 멤버(`ToString` 등). 단건 접근이 하나 이상 있어야 단수 이름이 되므로, 세지 않는 쓰임만 있으면 복수형이 필요하다.
+- 쓰임을 보는 범위: 지역 변수·패턴 변수·out 변수는 선언한 멤버 안, 매개변수는 본문이 있는 메서드·생성자·지역 함수·람다의 본문(record가 아닌 타입의 기본 생성자 매개변수는 그 타입 안), private 필드·속성은 한 곳에만 선언된(partial로 나뉘지 않은) 그 타입 안.
+- 쓰임을 모르는 선언은 복수형을 요구한다: 공개·internal 필드와 속성, 위치 record 매개변수(공개 속성이 된다), abstract·인터페이스·delegate처럼 본문 없는 매개변수.
+- 이름이 `_`뿐인 매개변수(버림)는 보지 않는다.
+- `List`, 배열처럼 정수 위치로 읽는 컨테이너는 인덱서만 써도 복수형이다(`byte[] header`도 그대로 위반).
 
 ### RKCS004
 
