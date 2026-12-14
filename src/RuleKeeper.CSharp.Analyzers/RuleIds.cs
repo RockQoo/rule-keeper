@@ -17,7 +17,11 @@ public static class RuleIds
     public const string TypeNaming = "RKCS013";
     public const string FieldPrefix = "RKCS014";
     public const string FileLength = "RKCS015";
+    public const string SuppressionWithoutReason = "RKCS016";
 
     // 설정 진단은 900번대를 써서 코딩 규칙과 섞여 보이지 않게 한다.
     public const string InvalidOption = "RKCS900";
+
+    // 이유를 적고 끈 곳의 기록. rule-keeper가 읽어 사람에게 알리는 목록으로 옮긴다(위반이 아니다).
+    public const string SuppressionRecord = "RKCS901";
 }

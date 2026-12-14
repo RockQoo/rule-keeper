@@ -34,19 +34,32 @@ internal sealed class CheckCommand
             return ExitCodes.Failed;
         }
 
-        IReadOnlySet<string>? changedFiles = null;
-        if (isChangedOnly)
-        {
-            var extensions = _engine.Checkers.SelectMany(checker => checker.FileExtensions).ToList();
-            var changes = await ChangeDetector.DetectAsync(repoRoot, null, extensions, token);
-            changedFiles = changes.Files.ToHashSet(StringComparer.Ordinal);
-        }
-
-        var options = new CheckOptions { RepoRoot = repoRoot, ChangedFiles = changedFiles, Log = _output };
+        var options = await CreateOptionsAsync(repoRoot, isChangedOnly, token);
         var run = await _engine.RunAsync(options, token);
         var reportPath = ReportWriter.Write(run.Report);
         await PrintSummaryAsync(run.Report, reportPath);
         return run.Report.ExitCode;
+    }
+
+    // 바뀐 파일만 볼 때는 바뀐 설정 파일도 읽어 규칙을 끈 설정 변경을 보고서에 적는다.
+    private async Task<CheckOptions> CreateOptionsAsync(string repoRoot, bool isChangedOnly, CancellationToken token)
+    {
+        if (!isChangedOnly)
+        {
+            return new CheckOptions { RepoRoot = repoRoot, Log = _output };
+        }
+
+        var extensions = _engine.Checkers.SelectMany(checker => checker.FileExtensions).ToList();
+        var changes = await ChangeDetector.DetectAsync(repoRoot, null, extensions, token);
+        var configChanges = await ConfigDisableFinder.ReadChangesAsync(
+            repoRoot, _engine.ToolRoot, changes, _engine.Checkers, token);
+        return new CheckOptions
+        {
+            RepoRoot = repoRoot,
+            ChangedFiles = changes.Files.ToHashSet(StringComparer.Ordinal),
+            ConfigChanges = configChanges,
+            Log = _output,
+        };
     }
 
     private async Task PrintSummaryAsync(CheckReport report, string reportPath)
@@ -66,12 +79,14 @@ internal sealed class CheckCommand
 
         var summary = string.Format(
             CultureInfo.InvariantCulture,
-            "rule-keeper: {0}, 막는 위반 {1}건, 전체 {2}건, {3} ms. 보고서: {4}",
+            "rule-keeper: {0}, 막는 위반 {1}건, 전체 {2}건, 이유를 적고 끈 곳 {5}곳(새로 {6}곳), {3} ms. 보고서: {4}",
             report.Status,
             blockingViolations.Count,
             report.Violations.Count,
             report.ElapsedMilliseconds,
-            reportPath);
+            reportPath,
+            report.Suppressions.Count,
+            report.NewSuppressions.Count());
         await _output.WriteLineAsync(summary);
     }
 }

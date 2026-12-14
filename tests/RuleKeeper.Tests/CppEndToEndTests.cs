@@ -52,6 +52,16 @@ public sealed partial class CppEndToEndTests
         Assert.IsFalse(report.Violations.Any(violation => violation.Path.Contains("Gen/", StringComparison.Ordinal)));
         Assert.IsFalse(report.Violations.Any(
             violation => violation.Path.StartsWith("sysinc/", StringComparison.Ordinal)));
+        AssertSuppressions(report, output);
+    }
+
+    // 이유를 적고 끈 곳은 위반이 아니라 끄기 목록에 남는다.
+    private static void AssertSuppressions(ReportShape report, string output)
+    {
+        var suppressedLines = report.Suppressions
+            .Where(suppression => suppression.Path == "src/suppressions.cpp")
+            .Select(suppression => suppression.Line);
+        Assert.AreEqual("6,10,12", string.Join(",", suppressedLines), output);
     }
 
     [TestMethod]
@@ -257,7 +267,12 @@ public sealed partial class CppEndToEndTests
     [GeneratedRegex(@"@(?<rule>[A-Za-z][\w.-]*[A-Za-z0-9])(?:\+(?<offset>\d+)|=(?<absolute>\d+))?")]
     private static partial Regex MarkerPattern();
 
-    private sealed record ReportShape(List<ViolationShape> Violations, List<LanguageShape> Languages);
+    private sealed record ReportShape(
+        List<ViolationShape> Violations,
+        List<LanguageShape> Languages,
+        List<SuppressionShape> Suppressions);
+
+    private sealed record SuppressionShape(string Path, Int32 Line, string Reason);
 
     private sealed record LanguageShape(string Language, bool IsCompleted);
 

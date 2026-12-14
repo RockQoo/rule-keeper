@@ -9,6 +9,10 @@ internal sealed class FakeChecker : ILanguageChecker
     public const string RuleId = "FAKE001";
     public const string BadMarker = "BAD";
 
+    // "OFF: 이유"는 이유를 적고 끈 곳, 이유 없는 "OFF:"는 위반 NoReasonRuleId다.
+    public const string OffMarker = "OFF:";
+    public const string NoReasonRuleId = "FAKE002";
+
     private Int32 _callCount;
     private Int32 _runningCount;
     private Int32 _maxRunningCount;
@@ -50,7 +54,15 @@ internal sealed class FakeChecker : ILanguageChecker
                 await Task.Delay(Delay, cancellationToken);
             }
 
-            return CreateResult(FindViolations(request.RepoRoot));
+            var result = CreateResult(FindViolations(request.RepoRoot));
+            return new CheckerResult
+            {
+                Language = result.Language,
+                IsCompleted = result.IsCompleted,
+                Violations = result.Violations,
+                Failures = result.Failures,
+                Suppressions = FindSuppressions(request.RepoRoot),
+            };
         }
         finally
         {
@@ -93,10 +105,47 @@ internal sealed class FakeChecker : ILanguageChecker
                 {
                     violations.Add(new Violation(RuleId, Severity, relative, index + 1, 1, "bad line", LanguageName));
                 }
+
+                if (lines[index].Trim() == OffMarker)
+                {
+                    const string Message = "reason missing";
+                    var line = index + 1;
+                    var severity = Severity.Warning;
+                    violations.Add(new Violation(NoReasonRuleId, severity, relative, line, 1, Message, LanguageName));
+                }
             }
         }
 
         return violations;
+    }
+
+    private static List<Suppression> FindSuppressions(string repoRoot)
+    {
+        var suppressions = new List<Suppression>();
+        foreach (var (relative, line, text) in EnumerateLines(repoRoot))
+        {
+            var index = text.IndexOf(OffMarker, StringComparison.Ordinal);
+            var reason = index < 0 ? string.Empty : text[(index + OffMarker.Length)..].Trim();
+            if (reason.Length > 0)
+            {
+                suppressions.Add(new Suppression(relative, line, [RuleId], reason, "OFF", LanguageName));
+            }
+        }
+
+        return suppressions;
+    }
+
+    private static IEnumerable<(string Path, Int32 Line, string Text)> EnumerateLines(string repoRoot)
+    {
+        foreach (var path in Directory.EnumerateFiles(repoRoot, "*.fake", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(repoRoot, path).Replace('\\', '/');
+            var lines = File.ReadAllLines(path);
+            for (var index = 0; index < lines.Length; index++)
+            {
+                yield return (relative, index + 1, lines[index]);
+            }
+        }
     }
 
     private static void InterlockedMax(ref Int32 target, Int32 value)

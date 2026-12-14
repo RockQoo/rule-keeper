@@ -5,7 +5,7 @@ rule-keeper의 C# 검사기는 대상 프로젝트를 한 번 빌드하면서 �
 - rule-keeper가 직접 만든 Roslyn 분석기(규칙 ID `RKCS###`).
 - .NET에 들어 있는 코드 스타일·품질 검사(`IDE####`, `CA####`) 중 규칙 묶음에 넣은 것.
 
-빌드가 끝나면 `dotnet format whitespace`로 공백 서식도 확인한다(규칙 ID `WHITESPACE`).
+빌드가 끝나면 `dotnet format whitespace`로 공백 서식도 확인한다(규칙 ID `WHITESPACE`, 기본으로 켠다). 기준은 [WHITESPACE](#whitespace)에 적었다.
 
 규칙 기본값은 rule-keeper 안의 `rules/csharp.globalconfig` 한 곳에만 있다. 검사 빌드는 이 파일을 전역 분석기 설정으로 붙인다.
 대상 프로젝트의 `.editorconfig`에 같은 키가 있으면 프로젝트 값이 이긴다. 그래서 프로젝트에는 그 프로젝트만 다른 값만 적는다.
@@ -43,13 +43,15 @@ dotnet_diagnostic.IDE0007.severity = suggestion
 | [RKCS013](#rkcs013) | `I...`, `...Attribute`, `...Base`, `...Async` | warning |
 | [RKCS014](#rkcs014) | 필드 접두사 `_camel`, `s_camel`, `t_camel` | error |
 | [RKCS015](#rkcs015) | 소스 파일 길이 | 500줄 초과 warning, 1000줄 초과 error |
+| [RKCS016](#rkcs016) | 규칙을 끌 때는 이유를 적는다 | warning |
 | [RKCS900](#rkcs900) | rule-keeper 설정 값 오류 | warning(알림만) |
+| [RKCS901](#rkcs901) | 이유를 적고 규칙을 끈 곳의 기록 | info(위반이 아니다) |
 | IDE0007 | 지역 변수는 어디서나 `var` | warning |
 | IDE0044 | 바뀌지 않는 필드는 `readonly` | warning |
 | IDE0250 | 상태를 바꾸지 않는 struct는 `readonly struct` | warning |
 | IDE0251 | 상태를 바꾸지 않는 struct 멤버는 `readonly` | warning |
 | CA1852 | 상속하지 않는 internal 클래스는 `sealed` | warning |
-| WHITESPACE | `dotnet format whitespace`가 고칠 공백 서식 | warning |
+| [WHITESPACE](#whitespace) | `dotnet format whitespace`가 고칠 공백 서식 | warning |
 
 ## 설정 키
 
@@ -176,9 +178,57 @@ const는 대상이 아니다(PascalCase).
 
 소스 파일 하나가 500줄을 넘으면 warning, 1000줄을 넘으면 error다.
 
+### RKCS016
+
+코드 안에서 rule-keeper가 보고하는 규칙을 끌 때는 이유를 적는다. 이유가 없으면 이 규칙에 걸려 막힌다.
+
+- `#pragma warning disable <ID>`: 바로 위 줄이 `//` 주석 한 줄이어야 하고 그 내용이 이유다. 지시문 줄 끝의 주석(`#pragma warning disable RKCS005 // 이유`)은
+  이유로 보지 않는다(주석은 따로 한 줄로 쓴다는 RKCS009와 같은 뜻). 번호 없는 `#pragma warning disable`은 모든 규칙을 끄므로 이유가 필요하다.
+- `[SuppressMessage("분류", "<ID>[:이름]", Justification = "이유")]`와 `[assembly: SuppressMessage(...)]`(`GlobalSuppressions.cs` 등): `Justification`이 이유다.
+  빈 값과 Visual Studio가 넣는 `<Pending>`은 이유로 보지 않는다.
+- `#pragma warning restore`는 끄기가 아니다.
+
+대상 ID는 `RKCS`로 시작하는 규칙과 규칙 묶음이 켠 .NET 내장 검사(IDE0007, IDE0044, IDE0250, IDE0251, CA1852)다. rule-keeper가 검사 빌드에 빌드 속성 `RuleKeeperRuleIds`로 알려 준다.
+`CS0618` 같은 관계없는 컴파일러 경고를 끈 곳은 보지 않는다.
+
+```csharp
+// 프로토콜 표가 정한 크기다
+#pragma warning disable RKCS005
+public const Int32 HeaderSize = 4 + 2;
+#pragma warning restore RKCS005
+
+[SuppressMessage("Naming", "RKCS002", Justification = "외부 JSON 필드 이름")]
+public bool Ready { get; init; }
+```
+
+이유를 적고 끈 곳은 [RKCS901](#rkcs901)로 기록되고, 이번 작업에서 새로 끈 곳은 Stop 훅이 사람에게 알린다.
+
 ### RKCS900
 
 `rule_keeper.*` 설정 값이 잘못됐다. 같은 문제는 컴파일 하나에 한 번만 알린다. 막지 않는다.
+
+### RKCS901
+
+이유를 적고 규칙을 끈 곳의 기록이다(info). rule-keeper는 이것을 위반이 아니라 보고서의 끄기 목록(`suppressions`)으로 옮긴다.
+
+### WHITESPACE
+
+`dotnet format whitespace --verify-no-changes`가 고칠 곳이다. 기본으로 켜고, 프로젝트는 `rule-keeper.json`의 `csharp.formatCheck: false`로 끌 수 있다.
+훅에서는 바뀐 파일만 본다.
+
+서식 기준은 MS 기본 서식이다. `dotnet format`은 대상의 `.editorconfig`만 읽고 다른 설정 파일을 받는 입력이 없어서, rule-keeper는 서식 값을
+`rules/`에 두지 않는다(두어도 `dotnet format`에 닿지 않는다). 대상 `.editorconfig`에 없는 서식 값은 .NET 서식 옵션의 기본값을 쓰고, 그 기본값이 MS 기본 서식이다.
+프로젝트가 다른 서식을 원하면 그 값만 `.editorconfig`에 적는다.
+
+| 옵션 | 기본값 | 모양 |
+|---|---|---|
+| `csharp_indent_switch_labels` | `true` | `case`는 `switch`보다 한 단계 안 |
+| `csharp_indent_case_contents` | `true` | `case` 아래 문장은 `case`보다 한 단계 안 |
+| `csharp_indent_case_contents_when_block` | `true` | `case` 아래 `{ }` 블록도 `case`보다 한 단계 안, `break`는 블록 안 |
+| `csharp_new_line_before_members_in_object_initializers` | `true` | 여러 줄 object initializer의 멤버는 한 줄에 하나 |
+| `csharp_new_line_before_open_brace` | `all` | 여는 중괄호는 새 줄 |
+
+`dotnet format`은 한 줄로 쓴 object initializer(`new Point { X = 1, Y = 2 }`)를 여러 줄로 나누지 않는다. 여러 줄로 쓴 것만 멤버를 한 줄에 하나로 맞춘다.
 
 ## 생성 코드
 

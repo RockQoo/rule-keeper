@@ -19,5 +19,12 @@ public interface ILanguageChecker
 
     Task<CheckerResult> CheckAsync(CheckerRequest request, CancellationToken cancellationToken);
 
+    // 바뀐 설정 파일에서 이 언어의 규칙을 끄거나 막지 않는 수준으로 낮춘 변경을 찾아 한 줄씩 설명한다.
+    // 막지 않고 사람에게만 알린다. 관계없는 파일이면 빈 목록을 돌려준다.
+    IReadOnlyList<string> FindConfigDisables(ConfigFileChange change)
+    {
+        return [];
+    }
+
     Task<IReadOnlyList<DoctorItem>> DiagnoseAsync(DoctorRequest request, CancellationToken cancellationToken);
 }

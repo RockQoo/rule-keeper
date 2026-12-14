@@ -11,8 +11,11 @@ public static class HookMessages
     public const Int32 MaxLength = 4000;
 
     private const string Guidance =
-        "규칙을 통과시키려고 설정(.editorconfig, rule-keeper.json, rule-keeper-baseline.json)을 고치지 않는다. " +
-        "공개 API, 직렬화 계약, 프로토콜 문자열을 규칙만을 위해 바꿔야 한다면 고치지 말고 사용자에게 알린다.";
+        "규칙에 걸리면 코드를 고친다. 이름이나 모양이 외부 계약(공개 API, 직렬화, 프로토콜, 외부 라이브러리)으로 " +
+        "정해져 있을 때만 이유를 적고 끈다: C#은 바로 위 줄 // 주석에 이유를 쓴 #pragma warning disable <ID>나 " +
+        "[SuppressMessage(..., Justification = \"이유\")], C++은 // NOLINT(<검사>): 이유. 이유 없는 끄기는 위반이다. " +
+        "서드 파티 코드는 rule-keeper.json의 exclude로 빼며 이것은 사람만 고친다. " +
+        "규칙을 통과시키려고 설정(.editorconfig, rule-keeper.json, rule-keeper-baseline.json)을 고치지 않는다.";
 
     public static string Block(CheckReport report, Int32 attempt, Int32 maxAttempts, string reportPath)
     {
@@ -36,6 +39,47 @@ public static class HookMessages
             $"더 막지 않는다. 보고서: {reportPath}");
         AppendViolations(builder, blockingViolations);
         return Truncate(builder.ToString());
+    }
+
+    // 이번 작업에서 이유를 적고 끈 곳과 설정으로 끈 변경. 없으면 null이다.
+    public static string? Notice(
+        string repoRoot,
+        IReadOnlyList<ReportedSuppression> suppressions,
+        IReadOnlyList<string> configDisables)
+    {
+        if (suppressions.Count == 0 && configDisables.Count == 0)
+        {
+            return null;
+        }
+
+        var builder = new StringBuilder();
+        var suppressionLines = suppressions
+            .Select(suppression => $"{suppression.Location} {MarkdownReport.Describe(suppression)}")
+            .ToList();
+        var suppressionTitle = $"rule-keeper: {repoRoot}에서 이번 작업에 이유를 적고 규칙을 끈 곳 {suppressions.Count}곳:";
+        AppendSection(builder, suppressionTitle, suppressionLines);
+        AppendSection(builder, $"rule-keeper: {repoRoot}에서 설정으로 규칙을 끈 변경:", configDisables);
+        return Truncate(builder.ToString());
+    }
+
+    private static void AppendSection(StringBuilder builder, string title, IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        builder.AppendLine(title);
+        lines.Take(MaxListed).ToList().ForEach(line => builder.AppendLine(CultureInfo.InvariantCulture, $"- {line}"));
+        AppendRest(builder, lines.Count);
+    }
+
+    private static void AppendRest(StringBuilder builder, Int32 count)
+    {
+        if (count > MaxListed)
+        {
+            builder.AppendLine(CultureInfo.InvariantCulture, $"- ... 외 {count - MaxListed}건은 보고서에 있다");
+        }
     }
 
     public static string Failure(CheckReport report, string reportPath)

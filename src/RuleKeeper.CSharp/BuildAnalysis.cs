@@ -7,6 +7,8 @@ internal sealed class BuildAnalysis
 {
     public List<Violation> Violations { get; } = [];
 
+    public List<Suppression> Suppressions { get; } = [];
+
     public List<string> Failures { get; } = [];
 
     public List<string> Notices { get; } = [];

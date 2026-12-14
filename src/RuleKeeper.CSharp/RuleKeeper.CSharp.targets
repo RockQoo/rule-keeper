@@ -27,6 +27,8 @@
     <EditorConfigFiles Include="$(RuleKeeperGlobalConfig)" Condition="Exists('$(RuleKeeperGlobalConfig)')" />
     <CompilerVisibleProperty Include="IsTestProject" />
     <CompilerVisibleProperty Include="RuleKeeperStandalone" />
+    <!-- 끄기 규칙(RKCS016)이 볼 규칙 ID: rule-keeper가 보고하는 규칙만 이유를 요구한다. -->
+    <CompilerVisibleProperty Include="RuleKeeperRuleIds" />
   </ItemGroup>
 
   <!-- 끝까지 분석했다는 증거: C# 프로젝트·TFM 빌드가 시작하면 .started, 컴파일을 마치면 .completed를 쓴다.

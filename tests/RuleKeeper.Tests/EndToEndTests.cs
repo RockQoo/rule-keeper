@@ -7,7 +7,7 @@ namespace RuleKeeper.Tests;
 
 // samples/SampleApp을 임시 git 저장소로 복사해 실제 C# 검사기(빌드 + 분석기)로 끝까지 돌린다.
 [TestClass]
-public sealed class EndToEndTests
+public sealed partial class EndToEndTests
 {
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]

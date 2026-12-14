@@ -103,9 +103,10 @@ powershell -File tools/publish.ps1
    검사기가 읽는 설정 파일(`.editorconfig`, 프로젝트 파일, `.clang-tidy` 등 git이 아는 것)을 묶은 지문으로 판단한다.
 5. 바뀐 파일의 위반 중 baseline에 없는 warning 이상 위반이 있으면 막고 목록과 고치는 법을 돌려준다.
 6. 같은 세션에서 연속 3번 막은 뒤에는 더 막지 않고, 남은 위반을 사람에게 알린다(`systemMessage`). 횟수는 세션마다 따로 센다.
-7. 검사를 끝내지 못하면(종료 코드 2에 해당) 막지 않고 사람에게만 알린다. 일부 언어 검사만 끝까지 돈 경우에는 끝까지 돈 언어의 위반만 막는다.
+7. 이유를 적고 규칙을 끈 곳(아래 "규칙 끄기")이 이번 작업에서 새로 생겼거나, 설정 파일로 규칙을 끄거나 낮춘 변경이 있으면 막지 않고 사람에게 알린다(`systemMessage`).
+8. 검사를 끝내지 못하면(종료 코드 2에 해당) 막지 않고 사람에게만 알린다. 일부 언어 검사만 끝까지 돈 경우에는 끝까지 돈 언어의 위반만 막는다.
    baseline 파일을 읽지 못한 경우처럼 core가 실패했으면 아무것도 막지 않는다.
-8. 같은 저장소의 검사(훅, `check`, `baseline`)는 `<대상>/.rule-keeper/check.lock`으로 하나씩 돈다. 훅은 다른 검사를 60초까지 기다리고, 그래도 끝나지 않으면 막지 않고 알린다.
+9. 같은 저장소의 검사(훅, `check`, `baseline`)는 `<대상>/.rule-keeper/check.lock`으로 하나씩 돈다. 훅은 다른 검사를 60초까지 기다리고, 그래도 끝나지 않으면 막지 않고 알린다.
 
 훅 상태는 `<대상>/.rule-keeper/hook-state.json`에 남는다. 검사 빌드가 오래 걸리는 저장소는 `timeout`을 넉넉하게 둔다.
 
@@ -120,7 +121,7 @@ powershell -File tools/publish.ps1
   "csharp": {
     "targets": ["Server/Server.slnx", "Tools/Bot/Bot.csproj"],
     "configuration": "Debug",
-    "formatCheck": false
+    "formatCheck": true
   },
   "cpp": {
     "vcxproj": ["Server/**/*.vcxproj"],
@@ -137,7 +138,7 @@ powershell -File tools/publish.ps1
 | `csharp` | - | C# 검사기 설정. 이 구역이 있으면 C# 검사를 켠다 |
 | `csharp.targets` | 최상위의 `.sln`/`.slnx` 하나, 없으면 `.csproj` 하나 | 검사 빌드할 솔루션이나 프로젝트 |
 | `csharp.configuration` | `Debug` | 검사 빌드의 구성 |
-| `csharp.formatCheck` | `false` | `true`면 `dotnet format whitespace`로 공백 서식도 확인한다(규칙 ID `WHITESPACE`) |
+| `csharp.formatCheck` | `true` | `dotnet format whitespace`로 공백 서식도 확인한다(규칙 ID `WHITESPACE`). 기준은 대상 `.editorconfig`이고 거기 없는 값은 MS 기본 서식이다. `false`면 끈다 |
 | `cpp` | - | C++ 검사기 설정. 이 구역이 있으면 C++ 검사를 켠다 |
 | `cpp.compileCommands` | 최상위·`build/` 등에서 찾는다 | `compile_commands.json` 파일이나 그 파일이 든 폴더 |
 | `cpp.vcxproj` | - | `compileCommands` 대신 MSBuild로 평가할 vcxproj 패턴 |
@@ -163,6 +164,23 @@ rule-keeper baseline --repo <대상 경로>
 
 `rule-keeper-baseline.json`은 대상 저장소에 커밋한다. 위반마다 지문을 남기고, 지문은 규칙 ID, 파일 경로, 그 줄의 내용(앞뒤 공백을 자르고 연속 공백을 하나로 줄인 것)으로 만든다.
 줄 번호는 지문에 넣지 않으므로 위에 줄이 늘거나 줄어도 같은 위반으로 알아본다. 같은 지문이 여러 번 나오면 개수를 세고, baseline에 적힌 개수보다 많아진 만큼을 새 위반으로 본다.
+이유를 적고 규칙을 끈 곳도 같은 방법(규칙 자리에 `SUPPRESSION`)으로 적어 둔다. 그래서 훅은 baseline에 없는, 새로 끈 곳만 사람에게 알린다.
+
+## 규칙 끄기
+
+코드는 규칙에 맞게 고치는 것이 먼저다. 이름이나 모양이 외부 계약(공개 API, 직렬화, 프로토콜, 외부 라이브러리)으로 정해져 있을 때만 코드 안에서 규칙을 끄고, **끌 때는 이유를 적는다.**
+이유 없이 끄면 위반(C# `RKCS016`, C++ `RKCPP019`, warning)이라 막는다. 이유를 적고 끈 곳은 막지 않고, 이번 작업에서 새로 끈 곳을 작업이 끝날 때 사람에게 알린다. 보고서(`report.md`의 "이유를 적고 규칙을 끈 곳", `report.json`의 `suppressions`)에도 모은다.
+
+| 언어 | 모양 | 이유 |
+|---|---|---|
+| C# | `#pragma warning disable <ID>` | 바로 위 줄의 `//` 주석. 줄 끝 주석은 RKCS009가 막으므로 이유로 보지 않는다 |
+| C# | `[SuppressMessage(..., "<ID>...", Justification = "...")]`, `[assembly: SuppressMessage(...)]` | `Justification`(빈 값과 `<Pending>`은 이유가 아니다) |
+| C++ | `// NOLINT(<검사>): 이유`, `// NOLINTNEXTLINE(<검사>): 이유`, `// NOLINTBEGIN(<검사>): 이유` ... `// NOLINTEND` | 표시 뒤의 글. 괄호 없는 `// NOLINT`도 모든 검사를 끄므로 이유가 필요하다 |
+
+대상은 rule-keeper가 보고하는 규칙뿐이다(RKCS·RKCPP 규칙, 켠 .NET 내장 검사, 켠 clang-tidy 검사). `#pragma warning disable CS0618`처럼 관계없는 컴파일러 경고를 끈 곳은 보지 않는다.
+설정 파일로 끈 변경도 사람에게 알린다(막지는 않는다): `.editorconfig`·`.globalconfig`에서 보고하는 규칙의 심각도를 `none`·`silent`·`suggestion`으로 바꾼 줄, 프로젝트 파일의 `NoWarn`,
+`rule-keeper.json`의 `exclude` 추가, 언어 끄기, `csharp.formatCheck: false`, `cpp.rules.severity`의 `none`·`info`, `cpp.clangTidy.checks`의 `-검사`.
+서드 파티 코드는 끄기가 아니라 `exclude`로 빼고, `exclude`는 사람만 고친다.
 
 ## 규칙
 
@@ -185,12 +203,17 @@ C# 규칙은 [docs/rules-csharp.md](docs/rules-csharp.md)에 자세히 적었다
 | RKCS013 | 인터페이스 `I...`, 특성 `...Attribute`, 추상 클래스 `...Base`, 비동기 메서드 `...Async` | warning |
 | RKCS014 | 필드 접두사: 인스턴스 `_camel`, static `s_camel`, thread static `t_camel` | error |
 | RKCS015 | 소스 파일 길이 500줄 초과 warning, 1000줄 초과 error | |
+| RKCS016 | 규칙을 끌 때는 이유를 적는다(`#pragma warning disable` 위 줄 주석, `Justification`) | warning |
 | IDE0007 | 지역 변수는 어디서나 `var` | warning |
 | IDE0044 | 바뀌지 않는 필드는 `readonly` | warning |
 | IDE0250, IDE0251 | `readonly struct`, `readonly` 멤버 | warning |
 | CA1852 | 상속하지 않는 internal 클래스는 `sealed` | warning |
 
+| WHITESPACE | `dotnet format whitespace`가 고칠 공백 서식(MS 기본 서식) | warning |
+
 규칙 기본값은 `rules/csharp.globalconfig`에만 있다. 대상 프로젝트의 `.editorconfig`에 같은 키를 적으면 프로젝트 값이 이긴다.
+공백 서식은 예외다: `dotnet format`은 대상의 `.editorconfig`만 읽고 다른 설정 파일을 받는 입력이 없다. 그래서 rule-keeper는 서식 값을 따로 두지 않고,
+대상 `.editorconfig`에 없는 값은 .NET 서식 옵션의 기본값(MS 기본 서식)을 쓴다. 자세한 것은 [docs/rules-csharp.md](docs/rules-csharp.md#whitespace).
 
 C++ 규칙은 [docs/rules-cpp.md](docs/rules-cpp.md)에 자세히 적었다. clang-tidy 검사는 검사 이름을 규칙 ID로 그대로 보고한다.
 
@@ -212,6 +235,7 @@ C++ 규칙은 [docs/rules-cpp.md](docs/rules-cpp.md)에 자세히 적었다. cla
 | RKCPP016 | `std::shared_ptr<X>` 대신 `X::SPtr` 같은 별칭 | warning |
 | RKCPP017 | 헤더에 `#pragma once` | warning |
 | RKCPP018 | 헤더에 `using namespace` 금지 | warning |
+| RKCPP019 | `NOLINT`로 검사를 끌 때는 이유를 적는다(`// NOLINT(검사): 이유`) | warning |
 | readability-identifier-naming | 이름 모양(멤버 `_camel`, static `s_camel`, 상수 `kPascal`, enum `EPascal` 등) | error |
 | readability-magic-numbers | 매직 넘버 금지(테스트 파일은 뺀다) | warning |
 | cppcoreguidelines-use-enum-class | `enum class`만 | warning |

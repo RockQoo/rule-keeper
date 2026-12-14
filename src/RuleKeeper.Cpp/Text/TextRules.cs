@@ -4,10 +4,15 @@ using RuleKeeper.Cpp.Compilation;
 namespace RuleKeeper.Cpp.Text;
 
 // 컴파일 없이 소스 글자만 보는 규칙: RKCPP009 줄 끝 주석, RKCPP010 연속 빈 줄, RKCPP012 줄 길이, RKCPP015 파일 길이,
-// 헤더의 RKCPP017 #pragma once, RKCPP018 using namespace.
+// 헤더의 RKCPP017 #pragma once, RKCPP018 using namespace, RKCPP019 이유 없는 NOLINT.
 internal static class TextRules
 {
-    public static void Check(FindingFactory factory, FindingCollector collector, string fullPath, string path)
+    public static void Check(
+        FindingFactory factory,
+        FindingCollector collector,
+        SuppressionScanner suppressionScanner,
+        string fullPath,
+        string path)
     {
         if (!File.Exists(fullPath))
         {
@@ -23,6 +28,7 @@ internal static class TextRules
             collector.Add(ToViolation(factory, issue, path, settings.MaxLineLength));
         }
 
+        suppressionScanner.Scan(factory, collector, text, tokens, path);
         var lineCount = LayoutScanner.CountLines(text);
         var fileLocation = new Location(path, 1, 1);
         collector.Add(factory.CreateLength(CppRuleIds.FileLength, settings.FileLines, lineCount, fileLocation, "파일"));

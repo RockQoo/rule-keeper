@@ -21,6 +21,8 @@ public sealed class CheckEngine
 
     public IReadOnlyList<ILanguageChecker> Checkers => _checkers;
 
+    public string ToolRoot => _toolRoot;
+
     public async Task<CheckRun> RunAsync(CheckOptions options, CancellationToken token)
     {
         var stopwatch = Stopwatch.StartNew();
@@ -32,18 +34,21 @@ public sealed class CheckEngine
             IsChangedOnly = options.ChangedFiles is not null,
             ChangedFiles = options.ChangedFiles?.Order(StringComparer.Ordinal).ToList() ?? [],
         };
-        var violations = new List<Violation>();
+        var findings = new Findings();
         var config = LoadConfig(options.RepoRoot, report);
         var baseline = options.IsBaselineIgnored ? null : LoadBaseline(options.RepoRoot, report);
         if (config is not null)
         {
-            var foundViolations = await RunLanguagesAsync(config, options, report, token);
-            violations = [.. foundViolations.DistinctBy(ReportClassifier.Key)];
+            await RunLanguagesAsync(config, options, report, findings, token);
         }
 
+        var violations = findings.Violations.DistinctBy(ReportClassifier.Key).ToList();
+        var suppressions = findings.Suppressions.DistinctBy(ReportClassifier.Key).ToList();
         ReportClassifier.Classify(report, violations, baseline, options);
+        ReportClassifier.ClassifySuppressions(report, suppressions, baseline, options);
+        report.ConfigDisables.AddRange(ConfigDisableFinder.Find(_checkers, options.ConfigChanges));
         report.ElapsedMilliseconds = stopwatch.ElapsedMilliseconds;
-        return new CheckRun(report, violations);
+        return new CheckRun(report, violations) { Suppressions = suppressions };
     }
 
     private RuleKeeperConfig? LoadConfig(string repoRoot, CheckReport report)
@@ -72,13 +77,13 @@ public sealed class CheckEngine
         }
     }
 
-    private async Task<List<Violation>> RunLanguagesAsync(
+    private async Task RunLanguagesAsync(
         RuleKeeperConfig config,
         CheckOptions options,
         CheckReport report,
+        Findings findings,
         CancellationToken token)
     {
-        var violations = new List<Violation>();
         if (config.Languages.Count == 0)
         {
             report.Failures.Add($"{RuleKeeperConfig.FileName}에 켠 언어가 없다(언어 구역이나 languages를 적는다)");
@@ -87,18 +92,16 @@ public sealed class CheckEngine
         foreach (var language in config.Languages)
         {
             var checker = _checkers.First(item => item.Language == language);
-            var (languageReport, foundViolations) = await RunCheckerAsync(checker, config, options, token);
+            var languageReport = await RunCheckerAsync(checker, config, options, findings, token);
             report.Languages.Add(languageReport);
-            violations.AddRange(foundViolations);
         }
-
-        return violations;
     }
 
-    private async Task<(LanguageReport Report, IReadOnlyList<Violation> Violations)> RunCheckerAsync(
+    private async Task<LanguageReport> RunCheckerAsync(
         ILanguageChecker checker,
         RuleKeeperConfig config,
         CheckOptions options,
+        Findings findings,
         CancellationToken token)
     {
         var changedFiles = options.ChangedFiles?
@@ -106,15 +109,14 @@ public sealed class CheckEngine
             .ToHashSet(StringComparer.Ordinal);
         if (changedFiles is { Count: 0 })
         {
-            return (new LanguageReport(checker.Language, "skipped", true, 0, [], [], ["바뀐 파일이 없어 건너뛰었다"]), []);
+            return new LanguageReport(checker.Language, "skipped", true, 0, [], [], ["바뀐 파일이 없어 건너뛰었다"]);
         }
 
         var stopwatch = Stopwatch.StartNew();
         var result = await RunSafelyAsync(checker, CreateRequest(checker, config, options, changedFiles), token);
-        var excludes = CreateExcludes(config, checker);
-        var keptViolations = result.Violations.Where(violation => IsReported(violation, excludes)).ToList();
+        AddFindings(findings, result, CreateExcludes(config, checker));
         var status = result.IsCompleted && result.Failures.Count == 0 ? "completed" : "failed";
-        var languageReport = new LanguageReport(
+        return new LanguageReport(
             checker.Language,
             status,
             result.IsCompleted,
@@ -122,7 +124,13 @@ public sealed class CheckEngine
             result.AnalyzedUnits,
             result.Failures,
             result.Notices);
-        return (languageReport, keptViolations);
+    }
+
+    private static void AddFindings(Findings findings, CheckerResult result, IReadOnlyList<GlobPattern> excludes)
+    {
+        findings.Violations.AddRange(result.Violations.Where(violation => IsReported(violation.Path, excludes)));
+        var suppressions = result.Suppressions.Where(suppression => IsReported(suppression.Path, excludes));
+        findings.Suppressions.AddRange(suppressions);
     }
 
     private static List<GlobPattern> CreateExcludes(RuleKeeperConfig config, ILanguageChecker checker)
@@ -163,13 +171,23 @@ public sealed class CheckEngine
         }
     }
 
-    private static bool IsReported(Violation violation, IReadOnlyList<GlobPattern> excludes)
+    private static bool IsReported(string path, IReadOnlyList<GlobPattern> excludes)
     {
-        var path = violation.Path;
         var isOutsideRepo = path.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(path);
         var isReportFolder = path.StartsWith(ToolInfo.ReportFolder + "/", StringComparison.Ordinal);
         return !isOutsideRepo && !isReportFolder && !GlobPattern.IsAnyMatch(excludes, path);
     }
 }
 
-public sealed record CheckRun(CheckReport Report, IReadOnlyList<Violation> Violations);
+public sealed record CheckRun(CheckReport Report, IReadOnlyList<Violation> Violations)
+{
+    public IReadOnlyList<Suppression> Suppressions { get; init; } = [];
+}
+
+// 검사기들이 찾은 것을 모은다(제외 경로를 뺀 뒤).
+internal sealed class Findings
+{
+    public List<Violation> Violations { get; } = [];
+
+    public List<Suppression> Suppressions { get; } = [];
+}

@@ -87,6 +87,17 @@ public static class GitClient
         return [.. result.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
     }
 
+    // 커밋에 담긴 파일 내용. gitPath는 git 저장소 최상위 기준('/')이다. 그 커밋에 없으면 null이다.
+    public static async Task<string?> ShowFileAsync(
+        string repoRoot,
+        string commit,
+        string gitPath,
+        CancellationToken token)
+    {
+        var result = await RunAsync(repoRoot, ["show", $"{commit}:{gitPath}"], token);
+        return result.ExitCode == 0 ? result.Output : null;
+    }
+
     public static async Task<bool> IsAncestorAsync(string repoRoot, string commit, CancellationToken token)
     {
         var result = await RunAsync(repoRoot, ["merge-base", "--is-ancestor", commit, "HEAD"], token);

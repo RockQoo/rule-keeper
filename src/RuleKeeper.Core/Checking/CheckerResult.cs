@@ -9,6 +9,9 @@ public sealed class CheckerResult
 
     public IReadOnlyList<Violation> Violations { get; init; } = [];
 
+    // 이유를 적고 규칙을 끈 곳. 이유가 없는 끄기는 Violations에 위반으로 들어간다.
+    public IReadOnlyList<Suppression> Suppressions { get; init; } = [];
+
     // 에이전트가 고칠 수 없는 문제(도구 없음, 빌드 실패, 시간 초과). 하나라도 있으면 종료 코드 2다.
     public IReadOnlyList<string> Failures { get; init; } = [];
 

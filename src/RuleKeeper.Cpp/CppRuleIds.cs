@@ -20,6 +20,7 @@ internal static class CppRuleIds
     public const string SmartPointerAlias = "RKCPP016";
     public const string PragmaOnce = "RKCPP017";
     public const string UsingNamespaceInHeader = "RKCPP018";
+    public const string SuppressionReason = "RKCPP019";
 
     public const string ParseErrorPrefix = "clang-diagnostic-";
     public const string MagicNumbers = "readability-magic-numbers";
@@ -42,6 +43,7 @@ internal static class CppRuleIds
         [SmartPointerAlias] = "클래스 안의 별칭(X::SPtr, X::WPtr, X::UPtr)을 쓴다. 일부러 쓴 줄은 끝에 // alias-ok: 이유.",
         [PragmaOnce] = "헤더 맨 위에 #pragma once를 쓴다.",
         [UsingNamespaceInHeader] = "헤더에서는 이름을 한정해서 쓰거나 using 선언(using std::string;)을 함수 안에 둔다.",
+        [SuppressionReason] = "코드를 고쳐 규칙을 지킨다. 외부 계약 때문에 끌 수밖에 없으면 표시 뒤에 이유를 쓴다(// NOLINT(검사): 이유).",
     };
 
     public static string GetFixHint(string ruleId)
@@ -51,6 +53,6 @@ internal static class CppRuleIds
             return hint;
         }
 
-        return $"clang-tidy 검사 {ruleId}의 안내대로 고친다. 일부러 둔 곳은 // NOLINT({ruleId}) 뒤에 이유를 쓴다.";
+        return $"clang-tidy 검사 {ruleId}의 안내대로 고친다. 일부러 둔 곳은 // NOLINT({ruleId}): 이유.";
     }
 }

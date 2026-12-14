@@ -48,11 +48,14 @@ internal sealed class BaselineCommand
         }
 
         var recordedViolations = run.Violations.Where(violation => violation.Severity >= Severity.Warning).ToList();
-        var baseline = BaselineMatcher.Create(recordedViolations, new SourceLineReader(repoRoot));
+
+        // 이유를 적고 끈 곳도 기존 것으로 적어 둔다. 그래야 새로 끈 곳만 사람에게 알린다.
+        var suppressions = run.Suppressions.Select(suppression => suppression.ToFingerprintViolation()).ToList();
+        var baseline = BaselineMatcher.Create([.. recordedViolations, .. suppressions], new SourceLineReader(repoRoot));
         baseline.Save(repoRoot);
         await _output.WriteLineAsync(
-            $"baseline에 위반 {recordedViolations.Count}건(지문 {baseline.Entries.Count}개)을 적었다: " +
-            BaselineFile.GetPath(repoRoot));
+            $"baseline에 위반 {recordedViolations.Count}건, 이유를 적고 끈 곳 {suppressions.Count}곳" +
+            $"(지문 {baseline.Entries.Count}개)을 적었다: {BaselineFile.GetPath(repoRoot)}");
         return ExitCodes.Passed;
     }
 }

@@ -13,6 +13,7 @@
     "RKCPP016": "warning",
     "RKCPP017": "warning",
     "RKCPP018": "warning",
+    "RKCPP019": "warning",
     "readability-identifier-naming": "error"
   },
   "defaultTidySeverity": "warning",

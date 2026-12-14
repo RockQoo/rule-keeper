@@ -22,13 +22,19 @@ public static class ChangeDetector
         }
 
         var prefix = GetPrefix(repoRoot);
-        var codeFiles = files
+        var existingFiles = files
             .Where(file => file.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .Select(file => file[prefix.Length..])
-            .Where(file => ChangeFilter.HasExtension(file, extensions))
             .Where(file => File.Exists(Path.Combine(repoRoot, file)))
             .ToList();
-        return new ChangeSet(head, codeFiles);
+        var codeFiles = existingFiles.Where(file => ChangeFilter.HasExtension(file, extensions)).ToList();
+        var otherFiles = existingFiles.Where(file => !ChangeFilter.HasExtension(file, extensions)).ToList();
+        return new ChangeSet(head, codeFiles)
+        {
+            BaseCommit = baseCommit,
+            OtherFiles = otherFiles,
+            GitPrefix = prefix,
+        };
     }
 
     // git은 저장소 최상위 기준 경로를 준다. 대상 폴더가 그 아래 폴더면 앞부분을 떼어 대상 기준으로 바꾼다.
@@ -67,4 +73,13 @@ public static class ChangeDetector
     }
 }
 
-public sealed record ChangeSet(string? Head, IReadOnlyList<string> Files);
+// BaseCommit: 커밋된 변경을 셀 시작점(없으면 HEAD 기준 작업 트리 변경만). OtherFiles: 코드가 아닌 바뀐 파일(설정 등).
+// GitPrefix: git 저장소 최상위에서 대상 폴더까지의 경로("" 또는 "sub/").
+public sealed record ChangeSet(string? Head, IReadOnlyList<string> Files)
+{
+    public string? BaseCommit { get; init; }
+
+    public IReadOnlyList<string> OtherFiles { get; init; } = [];
+
+    public string GitPrefix { get; init; } = string.Empty;
+}

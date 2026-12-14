@@ -50,10 +50,15 @@ internal static class FormatChecker
         {
             "format", "whitespace", target, "--verify-no-changes", "--report", reportFolder, "--verbosity", "quiet",
         };
+        // --include는 실행 폴더(대상 파일의 폴더) 기준 상대 경로로 준다. 절대 경로를 주면 dotnet format이
+        // 아무 파일도 고르지 않아 바뀐 파일의 공백 서식을 하나도 보지 못한다.
         if (changedFiles is not null)
         {
+            var workingDirectory = Path.GetDirectoryName(target)!;
             arguments.Add("--include");
-            arguments.AddRange(changedFiles.Select(file => Path.GetFullPath(Path.Combine(repoRoot, file))));
+            arguments.AddRange(changedFiles.Select(file => Path
+                .GetRelativePath(workingDirectory, Path.GetFullPath(Path.Combine(repoRoot, file)))
+                .Replace('\\', '/')));
         }
 
         return arguments;

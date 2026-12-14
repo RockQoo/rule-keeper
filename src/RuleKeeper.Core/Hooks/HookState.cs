@@ -21,6 +21,9 @@ public sealed class HookState
     // 마지막으로 통과(또는 바뀐 코드 없음)를 확인한 HEAD. 그 뒤 커밋된 파일도 바뀐 파일로 본다.
     public string? CheckedHead { get; set; }
 
+    // 마지막으로 사람에게 알린 "설정으로 규칙을 끈 변경" 목록의 지문. 같은 목록을 끝낼 때마다 되풀이해 알리지 않는다.
+    public string? NotifiedConfigDisables { get; set; }
+
     public static string GetPath(string repoRoot)
     {
         return Path.Combine(repoRoot, ToolInfo.ReportFolder, FileName);

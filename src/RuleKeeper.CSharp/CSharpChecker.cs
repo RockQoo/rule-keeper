@@ -74,6 +74,7 @@ public sealed class CSharpChecker : ILanguageChecker
             Language = LanguageName,
             IsCompleted = analyses.All(analysis => analysis.IsCompleted),
             Violations = [.. analyses.SelectMany(analysis => analysis.Violations)],
+            Suppressions = [.. analyses.SelectMany(analysis => analysis.Suppressions)],
             Failures = [.. analyses.SelectMany(analysis => analysis.Failures).Distinct(StringComparer.Ordinal)],
             Notices = [.. analyses.SelectMany(analysis => analysis.Notices).Distinct(StringComparer.Ordinal)],
             AnalyzedUnits =
@@ -116,6 +117,11 @@ public sealed class CSharpChecker : ILanguageChecker
     {
         var folder = ReportWriter.EnsureFolder(repoRoot);
         File.WriteAllText(Path.Combine(folder, BuildLogFileName), string.Join("\n", buildLogs));
+    }
+
+    public IReadOnlyList<string> FindConfigDisables(ConfigFileChange change)
+    {
+        return CSharpConfigDisables.Find(change);
     }
 
     public Task<IReadOnlyList<DoctorItem>> DiagnoseAsync(DoctorRequest request, CancellationToken cancellationToken)

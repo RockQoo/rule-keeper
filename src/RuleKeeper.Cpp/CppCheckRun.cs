@@ -117,12 +117,18 @@ internal sealed class CppCheckRun
 
     private string WriteTidyConfig()
     {
+        var path = Path.Combine(_workFolder, WorkConfigFileName);
+        File.WriteAllText(path, LoadTidyConfig().ToYaml());
+        return path;
+    }
+
+    // rules/cpp.clang-tidy에 rule-keeper.json의 cpp.clangTidy를 합친 것.
+    private TidyConfig LoadTidyConfig()
+    {
         var basePath = Path.Combine(CppToolFiles.GetRulesFolder(_request.ToolRoot), TidyConfig.FileName);
         var config = TidyConfig.Parse(File.ReadAllText(basePath));
         config.Apply(_options.TidyChecks, _options.TidyOptions);
-        var path = Path.Combine(_workFolder, WorkConfigFileName);
-        File.WriteAllText(path, config.ToYaml());
-        return path;
+        return config;
     }
 
     private async Task MeasureAsync(string name, Func<Task> action)
@@ -141,9 +147,10 @@ internal sealed class CppCheckRun
                 .Concat(plan.Units.Select(unit => _scope.ToReportPath(unit.File)!))
                 .Concat(plan.TextOnlyFiles);
         var paths = files.Where(file => file is not null).Distinct(StringComparer.Ordinal).ToList();
+        var suppressionScanner = new SuppressionScanner(LoadTidyConfig().Checks);
         foreach (var path in paths)
         {
-            TextRules.Check(_factory, _collector, _scope.ToFullPath(path), path);
+            TextRules.Check(_factory, _collector, suppressionScanner, _scope.ToFullPath(path), path);
         }
 
         return paths.Count;
@@ -158,6 +165,7 @@ internal sealed class CppCheckRun
             Language = CppChecker.LanguageName,
             IsCompleted = failures.Count == 0,
             Violations = violations,
+            Suppressions = _collector.GetSuppressions(),
             Failures = failures,
             Notices = plan.Notices,
             AnalyzedUnits =

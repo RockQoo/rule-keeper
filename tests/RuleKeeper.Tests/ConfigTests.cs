@@ -55,9 +55,10 @@ public sealed class ConfigTests
     public void CSharpSectionDefaultsAndChecks()
     {
         var defaults = ParseCSharp("{}");
-        Assert.IsFalse(defaults.IsFormatCheckEnabled);
+        Assert.IsTrue(defaults.IsFormatCheckEnabled);
+        Assert.IsTrue(ParseCSharp("""{ "targets": ["A.csproj"] }""").IsFormatCheckEnabled);
         Assert.AreEqual("Debug", defaults.Configuration);
-        Assert.IsTrue(ParseCSharp("""{ "formatCheck": true }""").IsFormatCheckEnabled);
+        Assert.IsFalse(ParseCSharp("""{ "formatCheck": false }""").IsFormatCheckEnabled);
         Assert.ThrowsExactly<ConfigException>(() => ParseCSharp("""{ "configuration": "Release;x" }"""));
         Assert.ThrowsExactly<ConfigException>(() => ParseCSharp("""{ "unknown": 1 }"""));
     }

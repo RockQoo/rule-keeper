@@ -19,6 +19,8 @@ public static class MarkdownReport
         AppendRuleCounts(builder, report);
         AppendViolations(builder, "막는 위반", report.Violations.Where(item => item.IsBlocking).ToList());
         AppendViolations(builder, "막지 않는 위반", report.Violations.Where(item => !item.IsBlocking).ToList());
+        AppendSuppressions(builder, report.Suppressions);
+        AppendList(builder, "설정으로 규칙을 끈 변경", report.ConfigDisables);
         return builder.ToString();
     }
 
@@ -126,6 +128,38 @@ public static class MarkdownReport
         }
 
         builder.AppendLine();
+    }
+
+    private static void AppendSuppressions(StringBuilder builder, IReadOnlyList<ReportedSuppression> suppressions)
+    {
+        if (suppressions.Count == 0)
+        {
+            return;
+        }
+
+        var newCount = suppressions.Count(item => item.IsNew && item.IsInChangedFile);
+        builder.AppendLine(CultureInfo.InvariantCulture,
+            $"## 이유를 적고 규칙을 끈 곳 ({suppressions.Count}곳, 이번에 새로 끈 곳 {newCount}곳)").AppendLine();
+        foreach (var suppression in suppressions.Take(MaxListed))
+        {
+            var mark = suppression.IsNew && suppression.IsInChangedFile ? " (새로 끔)" : string.Empty;
+            builder.AppendLine(CultureInfo.InvariantCulture,
+                $"- `{suppression.Location}` {Describe(suppression)}{mark}");
+        }
+
+        if (suppressions.Count > MaxListed)
+        {
+            var restCount = suppressions.Count - MaxListed;
+            builder.AppendLine(CultureInfo.InvariantCulture, $"- ... 외 {restCount}곳은 report.json에 있다");
+        }
+
+        builder.AppendLine();
+    }
+
+    // "NOLINTNEXTLINE(RKCPP011): 외부 API가 int를 요구한다"
+    public static string Describe(ReportedSuppression suppression)
+    {
+        return $"{suppression.Form}({string.Join(", ", suppression.RuleIds)}): {suppression.Reason}";
     }
 
     private static string DescribeNonBlocking(ReportedViolation violation)

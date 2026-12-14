@@ -20,4 +20,6 @@ RKCS012 | Style | Warning | LayoutAnalyzer
 RKCS013 | Naming | Warning | RequiredNamingAnalyzer
 RKCS014 | Naming | Error | FieldPrefixAnalyzer
 RKCS015 | Maintainability | Warning, Error | FileLengthAnalyzer
+RKCS016 | Maintainability | Warning | SuppressionAnalyzer
 RKCS900 | Configuration | Warning | OptionValidationAnalyzer
+RKCS901 | Configuration | Info | SuppressionAnalyzer

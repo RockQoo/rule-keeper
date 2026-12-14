@@ -40,6 +40,11 @@ public sealed class CppChecker : ILanguageChecker
         return await run.RunAsync(cancellationToken);
     }
 
+    public IReadOnlyList<string> FindConfigDisables(ConfigFileChange change)
+    {
+        return CppConfigDisables.Find(change);
+    }
+
     public Task<IReadOnlyList<DoctorItem>> DiagnoseAsync(DoctorRequest request, CancellationToken cancellationToken)
     {
         return CppDoctor.DiagnoseAsync(request, cancellationToken);

@@ -10,5 +10,8 @@ public sealed class CheckOptions
     // baseline을 만들 때는 기존 baseline을 무시한다.
     public bool IsBaselineIgnored { get; init; }
 
+    // 이번 작업에서 바뀐 설정 파일. 있으면 규칙을 끈 설정 변경을 찾아 보고서에 적는다.
+    public IReadOnlyList<ConfigFileChange> ConfigChanges { get; init; } = [];
+
     public TextWriter Log { get; init; } = TextWriter.Null;
 }

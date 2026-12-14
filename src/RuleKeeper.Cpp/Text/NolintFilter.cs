@@ -16,7 +16,9 @@ internal static class NolintFilter
 
     private static bool IsSuppressed(SourceScope scope, Dictionary<string, NolintMap> maps, Violation violation)
     {
-        if (!violation.RuleId.StartsWith(OwnRulePrefix, StringComparison.Ordinal))
+        // 이유 없는 NOLINT 위반은 그 NOLINT 자신이 끄지 못한다.
+        if (!violation.RuleId.StartsWith(OwnRulePrefix, StringComparison.Ordinal) ||
+            violation.RuleId == CppRuleIds.SuppressionReason)
         {
             return false;
         }

@@ -38,6 +38,7 @@ clang-tidy와 libclang은 컴파일 단위마다 따로 돌고, 둘을 동시에
 | [RKCPP016](#rkcpp016) | libclang 토큰 | `std::shared_ptr<X>` 대신 `X::SPtr` 같은 별칭 | warning |
 | [RKCPP017](#rkcpp017) | 텍스트 | 헤더에 `#pragma once` | warning |
 | [RKCPP018](#rkcpp018) | 텍스트 | 헤더에 `using namespace` 금지 | warning |
+| [RKCPP019](#rkcpp019) | 텍스트 | `NOLINT`로 검사를 끌 때는 이유를 적는다 | warning |
 | `readability-identifier-naming` | clang-tidy | 이름 모양(아래 표) | error |
 | `readability-magic-numbers` | clang-tidy | 매직 넘버 금지(테스트 파일은 뺀다) | warning |
 | `cppcoreguidelines-use-enum-class` | clang-tidy | `enum class`만 | warning |
@@ -161,6 +162,17 @@ class·struct·union 정의의 줄 수가 300줄을 넘으면 warning, 500줄을
 
 헤더에서 `using namespace`를 쓰지 않는다. 그 헤더를 include한 모든 파일로 퍼진다.
 
+### RKCPP019
+
+`NOLINT`, `NOLINTNEXTLINE`, `NOLINTBEGIN`으로 검사를 끌 때는 표시 뒤에 이유를 적는다: `// NOLINT(검사): 이유`. 이유가 없으면 그 표시가 있는 줄에 이 위반이 난다.
+괄호 없는 `// NOLINT`도 모든 검사를 끄므로 이유가 필요하다. `NOLINTEND`는 끄기를 닫을 뿐이라 이유를 요구하지 않는다.
+이 위반은 `NOLINT`로 끌 수 없다(이유 없는 `// NOLINT`가 자기 위반까지 끄지 않게).
+
+대상은 rule-keeper가 보고하는 검사뿐이다: `RKCPP` 규칙과 rule-keeper가 켠 clang-tidy 검사(`rules/cpp.clang-tidy` + `cpp.clangTidy.checks`).
+켜지 않은 검사(`cppcoreguidelines-avoid-magic-numbers` 등)나 컴파일 경고(`clang-diagnostic-*`)를 끈 표시는 보지 않는다. 표시에 `*`가 있으면(`readability-*`) 켠 검사와 이름이 겹칠 때 대상이다.
+
+이유를 적고 끈 곳은 위반이 아니라 보고서의 끄기 목록(`suppressions`)에 남고, 이번 작업에서 새로 끈 곳은 Stop 훅이 사람에게 알린다.
+
 ## clang-tidy 검사
 
 clang-tidy 검사의 위반은 검사 이름을 규칙 ID로 그대로 보고한다. 심각도는 `rules/cpp.json`의 `severity`에 검사 이름으로 적으면 그 값, 없으면 `defaultTidySeverity`(기본 warning)다.
@@ -169,20 +181,20 @@ clang-tidy 검사의 위반은 검사 이름을 규칙 ID로 그대로 보고한
 
 ## 위반 막기 표시 (NOLINT)
 
-clang-tidy와 같은 표시를 자작 규칙에도 쓴다.
+clang-tidy와 같은 표시를 자작 규칙에도 쓴다. **끌 때는 표시 뒤에 이유를 적는다**([RKCPP019](#rkcpp019)).
 
 ```cpp
-int legacy = 0; // NOLINT(RKCPP011)
+int legacy = 0; // NOLINT(RKCPP011): 외부 API가 int를 돌려준다
 
-// NOLINTNEXTLINE(RKCPP011, RKCPP002)
+// NOLINTNEXTLINE(RKCPP011, RKCPP002): 직렬화 필드 이름
 int flag = 0;
 
-// NOLINTBEGIN(RKCPP0*)
+// NOLINTBEGIN(RKCPP0*): 외부 헤더의 선언을 옮겨 왔다
 ...
 // NOLINTEND(RKCPP0*)
 ```
 
-괄호가 없으면 모든 규칙을 막는다. 규칙 이름에 `*`를 쓸 수 있다. clang-tidy 검사는 clang-tidy가 직접 같은 표시를 읽는다.
+괄호가 없으면 모든 규칙을 막는다. 규칙 이름에 `*`를 쓸 수 있다. clang-tidy 검사는 clang-tidy가 직접 같은 표시를 읽는다(표시 뒤의 이유는 clang-tidy가 무시한다).
 
 ## rule-keeper.json의 cpp 구역
 

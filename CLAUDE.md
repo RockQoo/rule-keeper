@@ -61,6 +61,7 @@ rule-keeper (명령 하나)
 | RKCS013 | 인터페이스 `I...`, 특성 `...Attribute`, 추상 클래스 `...Base`, 비동기 메서드 `...Async` | warning |
 | RKCS014 | 필드 접두사: private·internal 인스턴스 `_camel`, static `s_camel`, thread static `t_camel` | error |
 | RKCS015 | 소스 파일 길이 500줄 초과 warning, 1000줄 초과 error | |
+| RKCS016 | 이유 없는 규칙 끄기(`#pragma warning disable` 바로 위 줄 주석, `[SuppressMessage]`의 `Justification`) | warning |
 
 .NET 내장 검사도 규칙 묶음에 넣어 켠다: `var`는 어디서나(IDE0007, `csharp_style_var_*` = true), 바뀌지 않는 필드 `readonly`(IDE0044), `readonly struct`(IDE0250, IDE0251), 상속하지 않는 클래스 `sealed`(CA1852). 이 규칙의 값 기준은 MS 공식 + game-servers 실제 코드다.
 
@@ -77,6 +78,7 @@ rule-keeper (명령 하나)
   - 줄 끝 주석 금지에서 도구가 읽는 표시는 예외: `// NOLINT...`, `// alias-ok: ...`, `// clang-format off/on`.
   - 인터페이스와 추상 클래스 이름은 C#과 같게: 순수 가상 함수만 있고 데이터가 없으면 `I...`, 순수 가상 함수가 있고 데이터·구현도 있으면 `...Base`. `virtual`만 있고 `= 0`이 없는 클래스는 대상이 아니다.
   - pImpl은 안쪽 이름 `Impl`, 멤버 `_impl`(검사는 하지 않는다).
+- 이유 없는 규칙 끄기(`// NOLINT(...)` 뒤 `: 이유`가 없음)는 RKCPP019(warning).
 - C++에만 있는 것: `const`(멤버 함수, 지역 변수), `[[nodiscard]]`, `explicit`, `override`/`final`, 스마트 포인터 별칭(`X::SPtr` 등, `std::shared_ptr<X>` 직접 사용 금지), `#pragma once`, 헤더에 `using namespace` 금지, 매크로 이름 `UPPER_CASE`, `enum class`만.
 - 컴파일 정보: `compile_commands.json`을 쓴다. 없으면 vcxproj를 MSBuild로 평가만 해서(`-getItem:ClCompile`) 만든다. 생성 코드(`Gen/`)와 외부 헤더는 검사하지 않는다.
 

@@ -33,6 +33,41 @@ public static class ReportClassifier
         SetExitCode(report);
     }
 
+    // 이유를 적고 끈 곳마다 새로 생겼는지(baseline, 위반과 같은 지문 계산)와 바뀐 파일인지를 정한다. 막지는 않는다.
+    public static void ClassifySuppressions(
+        CheckReport report,
+        IReadOnlyList<Suppression> suppressions,
+        BaselineFile? baseline,
+        CheckOptions options)
+    {
+        var reader = new SourceLineReader(options.RepoRoot);
+        var pseudoViolations = suppressions.Select(suppression => suppression.ToFingerprintViolation()).ToList();
+        var newMarks = BaselineMatcher.FindNew(pseudoViolations, baseline, reader);
+        var changedFiles = CreateChangedFileSet(options.ChangedFiles);
+        for (var index = 0; index < suppressions.Count; index++)
+        {
+            var suppression = suppressions[index];
+            var isInChangedFile = changedFiles is null || changedFiles.Contains(suppression.Path);
+            report.Suppressions.Add(new ReportedSuppression(
+                suppression.Path,
+                suppression.Line,
+                suppression.RuleIds,
+                suppression.Reason,
+                suppression.Form,
+                suppression.Language,
+                newMarks[index],
+                isInChangedFile));
+        }
+
+        report.Suppressions.Sort(CompareByLocation);
+    }
+
+    private static Int32 CompareByLocation(ReportedSuppression left, ReportedSuppression right)
+    {
+        var byPath = string.CompareOrdinal(left.Path, right.Path);
+        return byPath != 0 ? byPath : left.Line.CompareTo(right.Line);
+    }
+
     // Windows는 파일 이름의 대소문자를 가리지 않는다. 검사기가 준 경로와 git 경로의 글자 모양이 달라도 같은 파일이다.
     private static HashSet<string>? CreateChangedFileSet(IReadOnlySet<string>? changedFiles)
     {
@@ -129,5 +164,10 @@ public static class ReportClassifier
     internal static string Key(Violation violation)
     {
         return $"{violation.RuleId}|{violation.Path}|{violation.Line}|{violation.Column}|{violation.Message}";
+    }
+
+    internal static string Key(Suppression suppression)
+    {
+        return $"{suppression.Path}|{suppression.Line}|{suppression.Form}|{string.Join(',', suppression.RuleIds)}";
     }
 }

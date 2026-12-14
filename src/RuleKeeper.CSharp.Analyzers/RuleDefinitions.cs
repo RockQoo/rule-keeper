@@ -137,6 +137,20 @@ internal static class RuleDefinitions
         NamingCategory,
         DiagnosticSeverity.Error);
 
+    internal static readonly DiagnosticDescriptor s_suppressionWithoutReason = Create(
+        RuleIds.SuppressionWithoutReason,
+        "규칙을 끌 때는 이유를 적는다",
+        "{0}로 {1}을 끄려면 이유를 적는다({2})",
+        MaintainabilityCategory,
+        DiagnosticSeverity.Warning);
+
+    internal static readonly DiagnosticDescriptor s_suppressionRecord = Create(
+        RuleIds.SuppressionRecord,
+        "이유를 적고 규칙을 껐다",
+        "{0}로 {1}을 껐다: {2}",
+        ConfigurationCategory,
+        DiagnosticSeverity.Info);
+
     // 컴파일 하나에 한 번, 잘못된 값이 적용되는 첫 소스 파일(경로 순)의 첫 줄에 보고한다.
     internal static readonly DiagnosticDescriptor s_invalidOption = Create(
         RuleIds.InvalidOption,

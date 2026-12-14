@@ -89,10 +89,11 @@ public sealed class HookRunner
     {
         var extensions = _engine.Checkers.SelectMany(checker => checker.FileExtensions).ToList();
         var changes = await ChangeDetector.DetectAsync(target.RepoRoot, target.State.CheckedHead, extensions, token);
+        var configChanges = await ConfigDisableFinder.ReadChangesAsync(
+            target.RepoRoot, _toolRoot, changes, _engine.Checkers, token);
         if (changes.Files.Count == 0)
         {
-            MarkPassed(target, changes.Head, target.State.PassedFingerprint);
-            return HookResponse.Allow;
+            return PassWithoutCodeChanges(target, changes, configChanges);
         }
 
         var inputFiles = await ListInputFilesAsync(target.RepoRoot, token);
@@ -103,11 +104,26 @@ public sealed class HookRunner
             return HookResponse.Allow;
         }
 
-        var changedFiles = changes.Files.ToHashSet(StringComparer.Ordinal);
-        var options = new CheckOptions { RepoRoot = target.RepoRoot, ChangedFiles = changedFiles };
+        var options = new CheckOptions
+        {
+            RepoRoot = target.RepoRoot,
+            ChangedFiles = changes.Files.ToHashSet(StringComparer.Ordinal),
+            ConfigChanges = configChanges,
+        };
         var run = await _engine.RunAsync(options, token);
         var reportPath = ReportWriter.Write(run.Report);
         return Decide(target, run.Report, changes.Head, fingerprint, reportPath);
+    }
+
+    // 바뀐 코드가 없으면 검사하지 않고 통과한다. 설정으로 규칙을 끈 변경만 있으면 사람에게 한 번 알린다.
+    private HookResponse PassWithoutCodeChanges(
+        HookTarget target,
+        ChangeSet changes,
+        IReadOnlyList<ConfigFileChange> configChanges)
+    {
+        var notice = TakeConfigNotice(target, ConfigDisableFinder.Find(_engine.Checkers, configChanges));
+        MarkPassed(target, changes.Head, target.State.PassedFingerprint);
+        return new HookResponse(null, notice);
     }
 
     private async Task<IReadOnlyList<string>> ListInputFilesAsync(string repoRoot, CancellationToken token)
@@ -127,19 +143,21 @@ public sealed class HookRunner
         string reportPath)
     {
         var failure = report.ExitCode == ExitCodes.Failed ? HookMessages.Failure(report, reportPath) : null;
-        if (!report.BlockingViolations.Any())
+        if (report.BlockingViolations.Any())
         {
-            if (report.ExitCode == ExitCodes.Passed)
-            {
-                MarkPassed(target, head, fingerprint);
-                return HookResponse.Allow;
-            }
-
-            target.State.Save(target.RepoRoot);
-            return new HookResponse(null, failure);
+            return BlockOrRelease(target, report, reportPath, failure);
         }
 
-        return BlockOrRelease(target, report, reportPath, failure);
+        // 막지 않을 때만 끄기를 알린다. 막힌 동안의 끄기는 고친 뒤 통과할 때(또는 풀어 줄 때) 한 번 알린다.
+        var notice = CreateNotice(target, report);
+        if (report.ExitCode == ExitCodes.Passed)
+        {
+            MarkPassed(target, head, fingerprint);
+            return new HookResponse(null, notice);
+        }
+
+        target.State.Save(target.RepoRoot);
+        return new HookResponse(null, JoinMessages(notice, failure));
     }
 
     // 막는 위반이 남았을 때: 이 세션에서 연속 MaxConsecutiveBlocks번 막았으면 풀어 주며 사람에게 알리고, 아니면 막는다.
@@ -155,13 +173,48 @@ public sealed class HookRunner
             target.State.SetBlocks(target.SessionId, 0);
             target.State.Save(target.RepoRoot);
             var release = HookMessages.Release(report, MaxConsecutiveBlocks, reportPath);
-            return new HookResponse(null, JoinMessages(release, failure));
+            var notice = CreateNotice(target, report);
+            target.State.Save(target.RepoRoot);
+            return new HookResponse(null, JoinMessages(release, notice, failure));
         }
 
         target.State.SetBlocks(target.SessionId, blocks + 1);
         target.State.Save(target.RepoRoot);
         var block = HookMessages.Block(report, blocks + 1, MaxConsecutiveBlocks, reportPath);
         return new HookResponse(block, failure);
+    }
+
+    private static string? CreateNotice(HookTarget target, CheckReport report)
+    {
+        var fingerprint = ComputeListFingerprint(report.ConfigDisables);
+        var isNotified = fingerprint is not null && fingerprint == target.State.NotifiedConfigDisables;
+        target.State.NotifiedConfigDisables = fingerprint ?? target.State.NotifiedConfigDisables;
+        var configDisables = isNotified ? [] : report.ConfigDisables.ToList();
+        return HookMessages.Notice(report.RepoRoot, [.. report.NewSuppressions], configDisables);
+    }
+
+    // 코드는 그대로이고 설정만 바뀐 경우: 같은 목록을 이미 알렸으면 다시 알리지 않는다.
+    private static string? TakeConfigNotice(HookTarget target, IReadOnlyList<string> configDisables)
+    {
+        var fingerprint = ComputeListFingerprint(configDisables);
+        if (fingerprint is null || fingerprint == target.State.NotifiedConfigDisables)
+        {
+            return null;
+        }
+
+        target.State.NotifiedConfigDisables = fingerprint;
+        return HookMessages.Notice(target.RepoRoot, [], configDisables);
+    }
+
+    private static string? ComputeListFingerprint(IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        var bytes = System.Text.Encoding.UTF8.GetBytes(string.Join('\n', lines));
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
     }
 
     private static void MarkPassed(HookTarget target, string? head, string? fingerprint)

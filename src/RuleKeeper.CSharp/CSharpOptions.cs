@@ -8,7 +8,7 @@ namespace RuleKeeper.CSharp;
 // "csharp": {
 //   "targets": ["Server/Server.slnx", "Tools/Bot/Bot.csproj"],  // 없으면 최상위의 .sln/.slnx(하나), 그다음 .csproj(하나)
 //   "configuration": "Debug",                                     // 검사 빌드의 구성
-//   "formatCheck": false                                          // dotnet format whitespace 검사(기본 끔)
+//   "formatCheck": false                                          // dotnet format whitespace 검사(기본 켬)
 // }
 internal sealed class CSharpOptions
 {
@@ -21,7 +21,8 @@ internal sealed class CSharpOptions
 
     public string Configuration { get; private init; } = DefaultConfiguration;
 
-    public bool IsFormatCheckEnabled { get; private init; }
+    // 기본으로 켠다. 서식 기준은 대상 .editorconfig이고, 거기 없는 값은 MS 기본 서식(.NET 서식 옵션의 기본값)이다.
+    public bool IsFormatCheckEnabled { get; private init; } = true;
 
     public static CSharpOptions Parse(JsonElement section)
     {
@@ -84,7 +85,7 @@ internal sealed class CSharpOptions
     {
         if (!section.TryGetProperty(FormatCheckKey, out var value))
         {
-            return false;
+            return true;
         }
 
         return value.ValueKind switch

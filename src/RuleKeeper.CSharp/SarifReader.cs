@@ -5,6 +5,8 @@ namespace RuleKeeper.CSharp;
 // 컴파일러가 ErrorLog로 쓴 SARIF 2.1에서 결과와 규칙 목록을 읽는다.
 internal static class SarifReader
 {
+    private const string PolicySeverityProperty = "policySeverity";
+
     public static SarifLog? Read(string path)
     {
         if (!File.Exists(path))
@@ -55,15 +57,19 @@ internal static class SarifReader
     private static SarifResult ReadResult(JsonElement result)
     {
         var location = ReadLocation(result);
+        var properties = ReadCustomProperties(result);
         return new SarifResult(
             GetString(result, "ruleId") ?? string.Empty,
             GetString(result, "level") ?? "warning",
-            ReadPolicySeverity(result),
+            properties.GetValueOrDefault(PolicySeverityProperty),
             location.Uri,
             location.Line,
             location.Column,
             result.TryGetProperty("message", out var message) ? GetString(message, "text") ?? "" : "",
-            result.TryGetProperty("suppressions", out var suppressions) && suppressions.GetArrayLength() > 0);
+            result.TryGetProperty("suppressions", out var suppressions) && suppressions.GetArrayLength() > 0)
+        {
+            Properties = properties,
+        };
     }
 
     private static (string? Uri, Int32 Line, Int32 Column) ReadLocation(JsonElement result)
@@ -83,12 +89,23 @@ internal static class SarifReader
         return (uri, GetInt(region, "startLine"), GetInt(region, "startColumn"));
     }
 
-    private static string? ReadPolicySeverity(JsonElement result)
+    // 분석기가 진단에 붙인 속성(Diagnostic.Properties).
+    private static Dictionary<string, string> ReadCustomProperties(JsonElement result)
     {
-        return result.TryGetProperty("properties", out var properties) &&
-            properties.TryGetProperty("customProperties", out var custom)
-            ? GetString(custom, "policySeverity")
-            : null;
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!result.TryGetProperty("properties", out var properties) ||
+            !properties.TryGetProperty("customProperties", out var custom) ||
+            custom.ValueKind != JsonValueKind.Object)
+        {
+            return values;
+        }
+
+        foreach (var property in custom.EnumerateObject().Where(item => item.Value.ValueKind == JsonValueKind.String))
+        {
+            values[property.Name] = property.Value.GetString()!;
+        }
+
+        return values;
     }
 
     private static string? GetString(JsonElement element, string name)
@@ -115,4 +132,7 @@ internal sealed record SarifResult(
     Int32 Line,
     Int32 Column,
     string Message,
-    bool IsSuppressed);
+    bool IsSuppressed)
+{
+    public IReadOnlyDictionary<string, string> Properties { get; init; } = new Dictionary<string, string>();
+}

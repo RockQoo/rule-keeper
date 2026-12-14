@@ -2,13 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace RuleKeeper.CSharp;
 
-// rule-keeper가 보고하는 C# 규칙 ID: 자작 규칙 RKCS001~015와 규칙 묶음(csharp.globalconfig)이 켠 .NET 내장 검사.
+// rule-keeper가 보고하는 C# 규칙 ID: 자작 규칙 RKCS001~016과 규칙 묶음(csharp.globalconfig)이 켠 .NET 내장 검사.
 internal static partial class CSharpRuleSet
 {
     public const string InvalidOptionRuleId = "RKCS900";
+    public const string SuppressionRecordRuleId = "RKCS901";
     public const string WhitespaceRuleId = "WHITESPACE";
     private const Int32 FirstRuleNumber = 1;
-    private const Int32 LastRuleNumber = 15;
+    private const Int32 LastRuleNumber = 16;
 
     public static IReadOnlyList<string> OwnRuleIds { get; } =
     [
