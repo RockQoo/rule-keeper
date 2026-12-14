@@ -79,11 +79,17 @@ public sealed partial class EndToEndTests
         StringAssert.Contains(passed, "Numbers.cs:6 #pragma warning disable(RKCS005): 프로토콜 표의 고정 값이다");
         StringAssert.Contains(passed, "[SuppressMessage](RKCS002): 외부 계약 이름");
 
-        repo.Write("Numbers.cs", ReasonedSuppressions.Replace("    // 프로토콜 표의 고정 값이다\n", string.Empty));
+        // 내장 검사(CA1852)를 이유 없이 끈 것도 실제 빌드에서 RKCS016이다(빌드 속성으로 넘긴 규칙 목록이 잘리지 않는다).
+        var withoutReason = ReasonedSuppressions
+            .Replace("    // 프로토콜 표의 고정 값이다\n", string.Empty)
+            .Replace("namespace SampleApp;\n", "namespace SampleApp;\n\n#pragma warning disable CA1852\n");
+        repo.Write("Numbers.cs", withoutReason);
         var blocked = await RunHookAsync(repo.Root);
         StringAssert.Contains(blocked, "\"decision\":\"block\"");
         StringAssert.Contains(blocked, "RKCS016");
         StringAssert.Contains(blocked, "exclude");
+        var reasonless = ReadReport(repo.Root).Violations.Where(violation => violation.RuleId == "RKCS016").ToList();
+        Assert.IsTrue(reasonless.Any(violation => violation.Message.Contains("CA1852")), blocked);
     }
 
     private static async Task<string> RunHookAsync(string repoRoot)

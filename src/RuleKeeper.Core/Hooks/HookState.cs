@@ -24,6 +24,10 @@ public sealed class HookState
     // 마지막으로 사람에게 알린 "설정으로 규칙을 끈 변경" 목록의 지문. 같은 목록을 끝낼 때마다 되풀이해 알리지 않는다.
     public string? NotifiedConfigDisables { get; set; }
 
+    // 사람에게 알린 "이유를 적고 새로 끈 곳"의 열쇠(파일, 모양, 규칙, 이유. 줄 번호는 넣지 않는다).
+    // 커밋 전까지 끈 곳은 계속 새것으로 잡히므로, 이미 알린 것은 다시 알리지 않는다. 지금 새로 끈 곳만 남긴다.
+    public List<string> NotifiedSuppressions { get; set; } = [];
+
     public static string GetPath(string repoRoot)
     {
         return Path.Combine(repoRoot, ToolInfo.ReportFolder, FileName);

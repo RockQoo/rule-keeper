@@ -8,11 +8,14 @@ namespace RuleKeeper.CSharp;
 // 설정 파일로 C# 규칙을 끄거나 막지 않는 수준으로 낮춘 변경을 찾는다(막지 않고 사람에게 알린다).
 // - .editorconfig, *.globalconfig: dotnet_diagnostic.<ID>.severity, dotnet_analyzer_diagnostic(.category-*).severity를
 //   none, silent, suggestion으로 새로 정했거나 낮춘 줄. ID는 rule-keeper가 보고하는 규칙만 본다.
+//   끈 곳 기록(RKCS901)은 원래 info라 none, silent로 낮춘 줄을 본다(끄면 끈 곳 알림이 사라진다).
+//   generated_code = true를 새로 둔 구역(분석기가 그 파일을 생성 코드로 보고 검사하지 않는다).
 // - 프로젝트 파일(.csproj, .props, .targets): NoWarn에 새로 넣은 rule-keeper 규칙.
 // - rule-keeper.json: csharp.formatCheck를 false로 바꾼 것.
 internal static partial class CSharpConfigDisables
 {
     private const string FormatCheckKey = "formatCheck";
+    private const string GeneratedCodeKey = "generated_code";
 
     private static readonly string[] s_severityLevels = ["none", "silent", "suggestion", "warning", "error"];
 
@@ -40,7 +43,12 @@ internal static partial class CSharpConfigDisables
     {
         var globalConfig = ToolFiles.From(toolRoot).GlobalConfigPath;
         var builtInRuleIds = File.Exists(globalConfig) ? CSharpRuleSet.ReadBuiltInRuleIds(globalConfig) : [];
-        return new HashSet<string>(CSharpRuleSet.OwnRuleIds.Concat(builtInRuleIds), StringComparer.OrdinalIgnoreCase);
+        var ruleIds = new HashSet<string>(CSharpRuleSet.OwnRuleIds, StringComparer.OrdinalIgnoreCase)
+        {
+            CSharpRuleSet.SuppressionRecordRuleId,
+        };
+        ruleIds.UnionWith(builtInRuleIds);
+        return ruleIds;
     }
 
     private static List<string> FindInEditorConfig(ConfigFileChange change, HashSet<string> ruleIds)
@@ -51,14 +59,50 @@ internal static partial class CSharpConfigDisables
         {
             var isLowered = !oldValues.TryGetValue((section, lookupKey), out var oldValue) ||
                 Rank(oldValue.Value) > Rank(value);
-            if (isLowered && Rank(value) < Rank("warning") && IsReportedKey(key, ruleIds))
+            if (isLowered && Rank(value) < GetBlockingRank(key) && IsReportedKey(key, ruleIds))
             {
-                var where = section.Length == 0 ? string.Empty : $"[{section}] ";
-                disables.Add($"{change.Path}: {where}{key} = {value}");
+                disables.Add($"{change.Path}: {FormatSection(section)}{key} = {value}");
             }
         }
 
+        var oldGeneratedSections = ReadGeneratedSections(change.OldText);
+        disables.AddRange(ReadGeneratedSections(change.NewText)
+            .Where(section => !oldGeneratedSections.Contains(section))
+            .Select(section => $"{change.Path}: {FormatSection(section)}{GeneratedCodeKey} = true(그 파일은 검사하지 않는다)"));
         return disables;
+    }
+
+    private static string FormatSection(string section)
+    {
+        return section.Length == 0 ? string.Empty : $"[{section}] ";
+    }
+
+    // 이보다 낮추면 알린다: 막는 규칙은 warning, 끈 곳 기록(RKCS901, 원래 info)은 suggestion.
+    private static Int32 GetBlockingRank(string key)
+    {
+        var isRecordRule = key.Contains(CSharpRuleSet.SuppressionRecordRuleId, StringComparison.OrdinalIgnoreCase);
+        return Rank(isRecordRule ? "suggestion" : "warning");
+    }
+
+    // generated_code = true인 구역 이름들.
+    private static HashSet<string> ReadGeneratedSections(string? text)
+    {
+        var sections = new HashSet<string>(StringComparer.Ordinal);
+        var section = string.Empty;
+        foreach (var rawLine in (text ?? string.Empty).Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                section = line[1..^1];
+            }
+            else if (GeneratedCodeRegex().IsMatch(line))
+            {
+                sections.Add(section);
+            }
+        }
+
+        return sections;
     }
 
     // dotnet_analyzer_diagnostic.severity는 모든 분석기 규칙(RKCS 포함)을 바꾼다.
@@ -152,6 +196,9 @@ internal static partial class CSharpConfigDisables
 
     [GeneratedRegex(@"^dotnet_diagnostic\.(?<id>[^.\s]+)\.severity$", RegexOptions.IgnoreCase)]
     private static partial Regex DiagnosticKeyRegex();
+
+    [GeneratedRegex(@"^generated_code\s*=\s*true\b", RegexOptions.IgnoreCase)]
+    private static partial Regex GeneratedCodeRegex();
 
     [GeneratedRegex(@"<NoWarn[^>]*>(?<ids>[^<]*)</NoWarn>", RegexOptions.IgnoreCase)]
     private static partial Regex NoWarnRegex();

@@ -88,6 +88,7 @@ public static class GitClient
     }
 
     // 커밋에 담긴 파일 내용. gitPath는 git 저장소 최상위 기준('/')이다. 그 커밋에 없으면 null이다.
+    // 커밋에 있는데 읽지 못하면(시간 초과, 개체 손상) 새 파일로 오인하지 않게 InvalidOperationException을 던진다.
     public static async Task<string?> ShowFileAsync(
         string repoRoot,
         string commit,
@@ -95,7 +96,18 @@ public static class GitClient
         CancellationToken token)
     {
         var result = await RunAsync(repoRoot, ["show", $"{commit}:{gitPath}"], token);
-        return result.ExitCode == 0 ? result.Output : null;
+        if (result.ExitCode == 0)
+        {
+            return result.Output;
+        }
+
+        var tree = await RunAsync(repoRoot, ["ls-tree", "--name-only", commit, "--", gitPath], token);
+        if (tree.ExitCode == 0 && tree.Output.Trim().Length == 0)
+        {
+            return null;
+        }
+
+        throw new InvalidOperationException($"git show가 실패했다: {result.Summarize(maxLines: 2)}");
     }
 
     public static async Task<bool> IsAncestorAsync(string repoRoot, string commit, CancellationToken token)

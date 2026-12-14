@@ -164,7 +164,11 @@ rule-keeper baseline --repo <대상 경로>
 
 `rule-keeper-baseline.json`은 대상 저장소에 커밋한다. 위반마다 지문을 남기고, 지문은 규칙 ID, 파일 경로, 그 줄의 내용(앞뒤 공백을 자르고 연속 공백을 하나로 줄인 것)으로 만든다.
 줄 번호는 지문에 넣지 않으므로 위에 줄이 늘거나 줄어도 같은 위반으로 알아본다. 같은 지문이 여러 번 나오면 개수를 세고, baseline에 적힌 개수보다 많아진 만큼을 새 위반으로 본다.
-이유를 적고 규칙을 끈 곳도 같은 방법(규칙 자리에 `SUPPRESSION`)으로 적어 둔다. 그래서 훅은 baseline에 없는, 새로 끈 곳만 사람에게 알린다.
+이유를 적고 규칙을 끈 곳도 같은 방법(규칙 자리에 `SUPPRESSION:<모양>:<끈 규칙>`)으로 적어 둔다. 그래서 훅은 baseline에 없는, 새로 끈 곳만 사람에게 알린다.
+여러 줄로 쓴 `[assembly: SuppressMessage(`처럼 보고 줄이 같아도 끈 규칙이 다르면 다른 끄기로 알아보고, 끈 규칙을 바꾸면 새로 끈 것으로 본다.
+
+rule-keeper를 새 버전으로 바꾸면 규칙이 늘거나 지문 모양이 바뀌어, 손대지 않은 줄의 기존 위반과 끈 곳이 새것으로 잡힐 수 있다. 버전을 올린 뒤에는 `rule-keeper baseline`으로 baseline을 다시 만들고, 늘어난 항목을 사람이 확인한 뒤 커밋한다.
+baseline에 항목이 늘어난 변경은 훅이 사람에게 알린다(막지는 않는다).
 
 ## 규칙 끄기
 
@@ -174,12 +178,13 @@ rule-keeper baseline --repo <대상 경로>
 | 언어 | 모양 | 이유 |
 |---|---|---|
 | C# | `#pragma warning disable <ID>` | 바로 위 줄의 `//` 주석. 줄 끝 주석은 RKCS009가 막으므로 이유로 보지 않는다 |
-| C# | `[SuppressMessage(..., "<ID>...", Justification = "...")]`, `[assembly: SuppressMessage(...)]` | `Justification`(빈 값과 `<Pending>`은 이유가 아니다) |
+| C# | `[SuppressMessage(..., "<ID>...", Justification = "...")]`, `[assembly: SuppressMessage(...)]`, `[UnconditionalSuppressMessage(...)]`(별칭으로 써도 같다) | `Justification`(빈 값과 `<Pending>`은 이유가 아니다) |
 | C++ | `// NOLINT(<검사>): 이유`, `// NOLINTNEXTLINE(<검사>): 이유`, `// NOLINTBEGIN(<검사>): 이유` ... `// NOLINTEND` | 표시 뒤의 글. 괄호 없는 `// NOLINT`도 모든 검사를 끄므로 이유가 필요하다 |
 
-대상은 rule-keeper가 보고하는 규칙뿐이다(RKCS·RKCPP 규칙, 켠 .NET 내장 검사, 켠 clang-tidy 검사). `#pragma warning disable CS0618`처럼 관계없는 컴파일러 경고를 끈 곳은 보지 않는다.
-설정 파일로 끈 변경도 사람에게 알린다(막지는 않는다): `.editorconfig`·`.globalconfig`에서 보고하는 규칙의 심각도를 `none`·`silent`·`suggestion`으로 바꾼 줄, 프로젝트 파일의 `NoWarn`,
-`rule-keeper.json`의 `exclude` 추가, 언어 끄기, `csharp.formatCheck: false`, `cpp.rules.severity`의 `none`·`info`, `cpp.clangTidy.checks`의 `-검사`.
+대상은 rule-keeper가 보고하는 규칙뿐이다(RKCS·RKCPP 규칙, 켠 .NET 내장 검사, 켠 clang-tidy 검사). `#pragma warning disable CS0618`처럼 관계없는 컴파일러 경고를 끈 곳, 비활성 `#if` 구역 안의 `#pragma`는 보지 않는다.
+C++의 켠 검사는 `clang-tidy --list-checks`가 설정에서 푼 목록이다. `// NOLINT(readability-magic-*)`처럼 와일드카드를 써도 켠 검사 하나라도 끄면 대상이다.
+설정 파일로 끈 변경도 사람에게 알린다(막지는 않는다): `.editorconfig`·`.globalconfig`에서 보고하는 규칙의 심각도를 `none`·`silent`·`suggestion`으로 바꾼 줄(끈 곳 기록 `RKCS901`은 `none`·`silent`), `generated_code = true`, 프로젝트 파일의 `NoWarn`,
+`rule-keeper.json`의 `exclude` 추가, 언어 끄기, `csharp.formatCheck: false`, `cpp.rules.severity`의 `none`·`info`, `cpp.clangTidy.checks`에서 새로 꺼진 `-검사`(차례만 바꿔 꺼진 것 포함), `rule-keeper-baseline.json`에 더한 항목.
 서드 파티 코드는 끄기가 아니라 `exclude`로 빼고, `exclude`는 사람만 고친다.
 
 ## 규칙

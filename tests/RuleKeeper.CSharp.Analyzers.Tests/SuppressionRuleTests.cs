@@ -140,6 +140,58 @@ public sealed class SuppressionRuleTests
     }
 
     [TestMethod]
+    public async Task AliasAndUnconditionalSuppressMessageAreCheckedAsync()
+    {
+        const string Source = """
+            using System.Diagnostics.CodeAnalysis;
+            using SM = System.Diagnostics.CodeAnalysis.SuppressMessageAttribute;
+
+            public static class Numbers
+            {
+                [SM("Maintainability", "RKCS005")]
+                public static System.Int32 Size => 4;
+
+                [UnconditionalSuppressMessage("Maintainability", "RKCS005")]
+                public static System.Int32 Other => 5;
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS016:6,RKCS016:9", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    [TestMethod]
+    public async Task NamedCategoryWithPositionalCheckIdIsCheckedAsync()
+    {
+        const string Source = """
+            using System.Diagnostics.CodeAnalysis;
+
+            public static class Numbers
+            {
+                [SuppressMessage(category: "Maintainability", "RKCS005")]
+                public static System.Int32 Size => 4;
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS016:5", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    [TestMethod]
+    public async Task PragmaInInactiveRegionIsIgnoredAsync()
+    {
+        const string Source = """
+            public static class Numbers
+            {
+            #if NEVER_DEFINED
+            #pragma warning disable RKCS005
+            #endif
+                public static System.Int32 Size => 4;
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual(string.Empty, AnalyzerRunner.Describe(diagnostics));
+    }
+
+    [TestMethod]
     public async Task OwnRulesAreCheckedWithoutBuildPropertyAsync()
     {
         const string Source = """

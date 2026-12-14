@@ -153,5 +153,5 @@ public sealed partial class EndToEndTests
 
     private sealed record ReportShape(List<ViolationShape> Violations);
 
-    private sealed record ViolationShape(string RuleId, string Path, bool IsBlocking);
+    private sealed record ViolationShape(string RuleId, string Path, bool IsBlocking, string Message);
 }

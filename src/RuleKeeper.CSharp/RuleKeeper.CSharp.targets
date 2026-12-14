@@ -12,7 +12,8 @@
     <!-- 분석기에게 rule-keeper 검사 빌드임을 알린다. error 진단은 원래 심각도를 담은 warning으로 나와
          참조하는 프로젝트의 빌드를 멈추지 않는다. -->
     <RuleKeeperStandalone>true</RuleKeeperStandalone>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);$(RuleKeeperRuleIds)</WarningsNotAsErrors>
+    <!-- RuleKeeperRuleIds는 ','로 잇는다. ';'는 분석기에 넘기는 설정 파일에서 주석 시작으로 읽혀 첫 ID 뒤가 잘린다. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);$(RuleKeeperRuleIds.Replace(',', ';'))</WarningsNotAsErrors>
   </PropertyGroup>
 
   <Target Name="RuleKeeperValidatePaths"

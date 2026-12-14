@@ -16,7 +16,7 @@ internal static class CombinedTargets
         var builder = new StringBuilder();
         builder.AppendLine("<Project>");
         builder.Append("  <PropertyGroup><RuleKeeperRuleIds>")
-            .Append(Escape(string.Join(';', ruleIds)))
+            .Append(Escape(string.Join(',', ruleIds)))
             .AppendLine("</RuleKeeperRuleIds></PropertyGroup>");
         foreach (var project in projects)
         {

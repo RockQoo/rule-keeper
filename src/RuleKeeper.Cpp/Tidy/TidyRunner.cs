@@ -33,6 +33,29 @@ internal sealed class TidyRunner
         _collector = collector;
     }
 
+    // 설정이 실제로 켜는 검사 이름("clang-tidy --list-checks"). Checks의 와일드카드와 차례를 clang-tidy가 직접 푼다.
+    // 실행하지 못하면 null이다.
+    public static async Task<IReadOnlyList<string>?> ListEnabledChecksAsync(
+        string clangTidy,
+        string configFile,
+        string workFolder,
+        DateTimeOffset deadline,
+        CancellationToken token)
+    {
+        string[] arguments = ["--list-checks", "--config-file=" + configFile];
+        var timeout = deadline - DateTimeOffset.Now;
+        var result = await ProcessRunner.RunAsync(clangTidy, arguments, workFolder, timeout, token);
+        if (!result.IsStarted || result.IsTimedOut || result.ExitCode != 0)
+        {
+            return null;
+        }
+
+        return [.. result.Output.Split('\n')
+            .Where(line => line.StartsWith(' ') || line.StartsWith('\t'))
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0)];
+    }
+
     public async Task RunAsync(
         IReadOnlyList<CompileCommand> units,
         Int32 jobs,

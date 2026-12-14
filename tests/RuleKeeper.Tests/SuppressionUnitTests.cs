@@ -12,7 +12,9 @@ namespace RuleKeeper.Tests;
 [TestClass]
 public sealed class SuppressionUnitTests
 {
-    private static readonly string[] s_tidyChecks = ["-*", "readability-*", "-readability-magic-numbers", "bugprone-*"];
+    // 설정 "-*,readability-*,-readability-magic-numbers,bugprone-branch-clone"을 clang-tidy가 푼 켜진 검사 목록(일부).
+    private static readonly string[] s_enabledChecks =
+        ["readability-identifier-naming", "readability-make-member-function-const", "bugprone-branch-clone"];
 
     [TestMethod]
     public void NolintFormsNeedReason()
@@ -58,6 +60,17 @@ public sealed class SuppressionUnitTests
     }
 
     [TestMethod]
+    public void WildcardNolintForChecksTurnedOffLaterIsIgnored()
+    {
+        const string Text = """
+            int a = 0; // NOLINT(readability-magic-*)
+            int b = 0; // NOLINT(readability-*)
+            """;
+        var (violations, _) = Scan(Text);
+        Assert.AreEqual("2", string.Join(",", violations.Select(violation => violation.Line)));
+    }
+
+    [TestMethod]
     public void NolintWithoutReasonCannotHideItself()
     {
         const string Text = "int b = 0; // NOLINT\n";
@@ -74,7 +87,7 @@ public sealed class SuppressionUnitTests
     {
         var settings = CppSettings.Load(Path.Combine(AppContext.BaseDirectory, "rules"), null);
         var collector = new FindingCollector();
-        var scanner = new SuppressionScanner(s_tidyChecks);
+        var scanner = new SuppressionScanner(s_enabledChecks);
         scanner.Scan(new FindingFactory(settings), collector, text, CFamilyLexer.Tokenize(text), "a.cpp");
         return (collector.GetViolations(), collector.GetSuppressions());
     }
@@ -100,6 +113,25 @@ public sealed class SuppressionUnitTests
         StringAssert.Contains(disables[1], "RKCS014");
         StringAssert.Contains(disables[2], "IDE0007");
         StringAssert.Contains(disables[3], "[Gen/**.cs]");
+    }
+
+    // 끈 곳 기록(RKCS901)을 끄거나 파일을 생성 코드로 표시하면 알림과 검사가 함께 사라진다.
+    [TestMethod]
+    public void RecordRuleOffAndGeneratedCodeAreFound()
+    {
+        const string OldText = "[*.cs]\nindent_size = 4\n";
+        const string NewText = """
+            [*.cs]
+            indent_size = 4
+            dotnet_diagnostic.RKCS901.severity = none
+            generated_code = true
+            """;
+        var disables = CSharpConfigDisables.Find(new ConfigFileChange(".editorconfig", OldText, NewText, ToolRoot));
+        Assert.HasCount(2, disables);
+        StringAssert.Contains(disables[0], "RKCS901");
+        StringAssert.Contains(disables[1], "generated_code");
+        var reverse = new ConfigFileChange(".editorconfig", NewText, OldText, ToolRoot);
+        Assert.HasCount(0, CSharpConfigDisables.Find(reverse));
     }
 
     [TestMethod]
@@ -144,6 +176,19 @@ public sealed class SuppressionUnitTests
         StringAssert.Contains(disables[0], "RKCPP014");
         StringAssert.Contains(disables[1], "defaultTidySeverity");
         StringAssert.Contains(disables[2], "-readability-magic-numbers");
+    }
+
+    [TestMethod]
+    public void CppCheckTurnedOffByOrderIsFound()
+    {
+        const string OldConfig = """{"cpp":{"clangTidy":{"checks":"-modernize-use-auto,modernize-use-auto"}}}""";
+        const string NewConfig = """{"cpp":{"clangTidy":{"checks":"modernize-use-auto,-modernize-use-auto"}}}""";
+        var change = new ConfigFileChange(RuleKeeperConfig.FileName, OldConfig, NewConfig, ToolRoot);
+        var disables = CppConfigDisables.Find(change);
+        Assert.HasCount(1, disables);
+        StringAssert.Contains(disables[0], "-modernize-use-auto");
+        var reverse = new ConfigFileChange(RuleKeeperConfig.FileName, NewConfig, OldConfig, ToolRoot);
+        Assert.HasCount(0, CppConfigDisables.Find(reverse));
     }
 
     [TestMethod]

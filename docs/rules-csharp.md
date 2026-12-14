@@ -185,8 +185,9 @@ const는 대상이 아니다(PascalCase).
 - `#pragma warning disable <ID>`: 바로 위 줄이 `//` 주석 한 줄이어야 하고 그 내용이 이유다. 지시문 줄 끝의 주석(`#pragma warning disable RKCS005 // 이유`)은
   이유로 보지 않는다(주석은 따로 한 줄로 쓴다는 RKCS009와 같은 뜻). 번호 없는 `#pragma warning disable`은 모든 규칙을 끄므로 이유가 필요하다.
 - `[SuppressMessage("분류", "<ID>[:이름]", Justification = "이유")]`와 `[assembly: SuppressMessage(...)]`(`GlobalSuppressions.cs` 등): `Justification`이 이유다.
-  빈 값과 Visual Studio가 넣는 `<Pending>`은 이유로 보지 않는다.
-- `#pragma warning restore`는 끄기가 아니다.
+  빈 값과 Visual Studio가 넣는 `<Pending>`은 이유로 보지 않는다. `[UnconditionalSuppressMessage(...)]`와 별칭(`using SM = System.Diagnostics.CodeAnalysis.SuppressMessageAttribute;` 뒤 `[SM(...)]`)도
+  같은 끄기라 특성 형식으로 알아본다. `category:`처럼 앞 인수에 이름을 붙여도 둘째 인수가 규칙 ID다.
+- `#pragma warning restore`는 끄기가 아니다. 비활성 `#if` 구역 안의 `#pragma`도 아무것도 끄지 않으므로 보지 않는다.
 
 대상 ID는 `RKCS`로 시작하는 규칙과 규칙 묶음이 켠 .NET 내장 검사(IDE0007, IDE0044, IDE0250, IDE0251, CA1852)다. rule-keeper가 검사 빌드에 빌드 속성 `RuleKeeperRuleIds`로 알려 준다.
 `CS0618` 같은 관계없는 컴파일러 경고를 끈 곳은 보지 않는다.

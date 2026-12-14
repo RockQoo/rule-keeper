@@ -13,6 +13,8 @@ namespace RuleKeeper.CSharp.Analyzers.Rules;
 // RKCS016: 코드 안에서 rule-keeper가 보는 규칙을 끌 때는 이유를 적는다.
 // - #pragma warning disable <ID>: 바로 위 줄의 // 주석이 이유다(줄 끝 주석은 RKCS009가 막으므로 이유로 보지 않는다).
 // - [SuppressMessage(..., "<ID>...", Justification = "이유")], [assembly: SuppressMessage(...)]: Justification이 이유다.
+//   [UnconditionalSuppressMessage]와 별칭(using SM = ...SuppressMessageAttribute)도 같은 끄기라 특성 형식으로 알아본다.
+// 비활성 조건부 구역(#if) 안의 #pragma는 아무것도 끄지 않으므로 보지 않는다.
 // 이유가 있으면 RKCS901(info)로 기록해 rule-keeper가 사람에게 알리는 목록으로 옮긴다.
 // 대상 규칙은 RKCS로 시작하는 규칙과 rule-keeper가 빌드 속성 RuleKeeperRuleIds로 알려 준 규칙이다.
 // 관계없는 컴파일러 경고(CS0618 등)를 끈 곳은 보지 않는다.
@@ -25,11 +27,15 @@ public sealed class SuppressionAnalyzer : DiagnosticAnalyzer
     public const string PragmaForm = "#pragma warning disable";
     public const string AttributeForm = "[SuppressMessage]";
     public const string AssemblyAttributeForm = "[assembly: SuppressMessage]";
+    public const string UnconditionalAttributeForm = "[UnconditionalSuppressMessage]";
+    public const string UnconditionalAssemblyAttributeForm = "[assembly: UnconditionalSuppressMessage]";
     public const string AllRules = "*";
 
     private const string RuleIdsBuildProperty = "build_property.RuleKeeperRuleIds";
     private const string OwnRulePrefix = "RKCS";
     private const string AttributeTypeName = "System.Diagnostics.CodeAnalysis.SuppressMessageAttribute";
+    private const string UnconditionalAttributeTypeName =
+        "System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute";
     private const string JustificationName = "Justification";
     private const string CheckIdName = "checkId";
     private const string PendingJustification = "<Pending>";
@@ -79,7 +85,7 @@ public sealed class SuppressionAnalyzer : DiagnosticAnalyzer
         var pragmas = root.DescendantTrivia(descendIntoTrivia: true)
             .Where(trivia => trivia.IsKind(SyntaxKind.PragmaWarningDirectiveTrivia))
             .Select(trivia => (PragmaWarningDirectiveTriviaSyntax)trivia.GetStructure()!)
-            .Where(pragma => pragma.DisableOrRestoreKeyword.IsKind(SyntaxKind.DisableKeyword));
+            .Where(pragma => pragma.IsActive && pragma.DisableOrRestoreKeyword.IsKind(SyntaxKind.DisableKeyword));
         foreach (var pragma in pragmas)
         {
             var checkedIds = GetPragmaIds(pragma).Where(id => IsChecked(id, ruleIds)).ToList();
@@ -134,7 +140,8 @@ public sealed class SuppressionAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeAttribute(SyntaxNodeAnalysisContext context, ImmutableHashSet<string> ruleIds)
     {
         var attribute = (AttributeSyntax)context.Node;
-        if (!IsSuppressMessage(attribute, context.SemanticModel, context))
+        var typeName = GetSuppressionTypeName(attribute, context);
+        if (typeName is null)
         {
             return;
         }
@@ -152,31 +159,35 @@ public sealed class SuppressionAnalyzer : DiagnosticAnalyzer
             ? null
             : ReadString(context.SemanticModel, justification.Expression, context)?.Trim();
         var isPlaceholder = reason is null || reason.Length == 0 || reason == PendingJustification;
-        var isAssembly = attribute.Parent is AttributeListSyntax { Target: { } target } &&
-            target.Identifier.IsKind(SyntaxKind.AssemblyKeyword);
-        var form = isAssembly ? AssemblyAttributeForm : AttributeForm;
+        var form = GetAttributeForm(attribute, typeName);
         var location = attribute.GetLocation();
         Report(context.ReportDiagnostic, location, form, new[] { ruleId }, isPlaceholder ? null : reason);
     }
 
-    private static bool IsSuppressMessage(
-        AttributeSyntax attribute,
-        SemanticModel model,
-        SyntaxNodeAnalysisContext context)
+    private static string GetAttributeForm(AttributeSyntax attribute, string typeName)
     {
-        var name = attribute.Name is QualifiedNameSyntax qualified ? qualified.Right.Identifier.ValueText
-            : attribute.Name is IdentifierNameSyntax identifier ? identifier.Identifier.ValueText
-            : null;
-        if (name is not ("SuppressMessage" or "SuppressMessageAttribute"))
+        var isAssembly = attribute.Parent is AttributeListSyntax { Target: { } target } &&
+            target.Identifier.IsKind(SyntaxKind.AssemblyKeyword);
+        var isUnconditional = typeName == UnconditionalAttributeTypeName;
+        return (isAssembly, isUnconditional) switch
         {
-            return false;
-        }
-
-        var symbol = model.GetSymbolInfo(attribute, context.CancellationToken).Symbol;
-        return symbol?.ContainingType?.ToDisplayString() == AttributeTypeName;
+            (true, true) => UnconditionalAssemblyAttributeForm,
+            (true, false) => AssemblyAttributeForm,
+            (false, true) => UnconditionalAttributeForm,
+            (false, false) => AttributeForm,
+        };
     }
 
-    // 이름 붙은 인수(checkId:, Justification =)나 position번째 위치 인수.
+    // 규칙을 끄는 특성이면 그 형식 이름, 아니면 null. 별칭으로 써도 이름이 아니라 형식으로 알아본다.
+    private static string? GetSuppressionTypeName(AttributeSyntax attribute, SyntaxNodeAnalysisContext context)
+    {
+        var symbol = context.SemanticModel.GetSymbolInfo(attribute, context.CancellationToken).Symbol;
+        var typeName = symbol?.ContainingType?.ToDisplayString();
+        return typeName is AttributeTypeName or UnconditionalAttributeTypeName ? typeName : null;
+    }
+
+    // 이름 붙은 인수(checkId:, Justification =)나 position번째 생성자 인수.
+    // 생성자 인수는 앞 인수에 이름(category:)을 붙여도 자리가 그대로라 자리 번호로 센다.
     private static AttributeArgumentSyntax? FindArgument(AttributeSyntax attribute, string name, Int32? position)
     {
         var arguments = attribute.ArgumentList?.Arguments ?? default;
@@ -188,10 +199,14 @@ public sealed class SuppressionAnalyzer : DiagnosticAnalyzer
             return named;
         }
 
-        var positionalArguments = arguments
-            .Where(argument => argument.NameEquals is null && argument.NameColon is null)
-            .ToList();
-        return positionalArguments.Count > position.Value ? positionalArguments[position.Value] : null;
+        var constructorArguments = arguments.Where(argument => argument.NameEquals is null).ToList();
+        if (constructorArguments.Count <= position.Value)
+        {
+            return null;
+        }
+
+        var argument = constructorArguments[position.Value];
+        return argument.NameColon is null ? argument : null;
     }
 
     private static string? ReadString(

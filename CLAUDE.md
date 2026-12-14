@@ -88,7 +88,8 @@ rule-keeper (명령 하나)
 - **공백 서식 검사(`dotnet format whitespace`)는 기본으로 켠다.** 서식 기준은 MS 기본값이다: switch의 case는 한 단계 들여쓰고, case 아래 블록은 case보다 한 단계 안, `break`는 블록 안. object initializer는 여러 줄.
 - **규칙 표에 예외를 더하지 않는다**(원본 동작 그대로). 매직 넘버는 이름 붙은 인수·속성 대입도 걸리고, 복수형은 바이트 버퍼·다차원 배열·`IEnumerable` 객체도 걸리고, bool 이름은 bool을 읽는 메서드도 걸리고, `abstract record`도 `...Base`다. 예외를 두면 더 헷갈린다는 사용자 판단.
 - **static readonly도 `s_`**(C#, MS 규칙). C++은 바뀌지 않는 static은 `kPascal`, 바뀌는 static은 `s_`.
-- **규칙 끄기(suppression)**: 코드 안에서 검사를 끄는 것은 허용하되 **이유가 없으면 막는다.** 이유를 적고 끈 곳은 **작업이 끝날 때 사람에게 바로 알린다**(보고서에도 모은다). 대상: C# `#pragma warning disable`(바로 위 줄 주석에 이유), `[SuppressMessage]`(`Justification`), C++ `// NOLINT(규칙): 이유`·`NOLINTNEXTLINE`·`NOLINTBEGIN/END`. 설정 파일로 규칙을 끈 변경(`.editorconfig`, `rule-keeper.json`)도 사람에게 알린다. 서드 파티 코드는 끄기가 아니라 `rule-keeper.json`의 `exclude`로 뺀다.
+- **규칙 끄기(suppression)**: 코드 안에서 검사를 끄는 것은 허용하되 **이유가 없으면 막는다.** 이유를 적고 끈 곳은 **작업이 끝날 때 사람에게 바로 알린다**(보고서에도 모은다). 대상: C# `#pragma warning disable`(바로 위 줄 주석에 이유), `[SuppressMessage]`(`Justification`), C++ `// NOLINT(규칙): 이유`·`NOLINTNEXTLINE`·`NOLINTBEGIN/END`. 설정 파일로 규칙을 끈 변경(`.editorconfig`, `rule-keeper.json`)도 사람에게 알린다.
+  - C++ 이유는 **끄는 줄 안에 한 줄로** 쓴다(`// NOLINTBEGIN(검사): 이유`). 위 줄 주석은 이유로 보지 않는다(2026-12-14 사용자 결정: 한 줄이 깔끔하다). C#은 `#pragma`가 주석이 아니고 줄 끝 주석이 RKCS009에 걸리므로 바로 위 줄 주석이다. 서드 파티 코드는 끄기가 아니라 `rule-keeper.json`의 `exclude`로 뺀다.
 
 ## 이후 일
 

@@ -32,6 +32,32 @@ public sealed class BaselineTests
         CollectionAssert.AreEqual(new[] { true, false }, marks.ToArray());
     }
 
+    // 여러 줄 [assembly: SuppressMessage( 는 첫 줄이 모두 같다. 끈 규칙이 다르면 다른 끄기로 알아봐야 한다.
+    [TestMethod]
+    public void MultiLineSuppressionsAreToldApartByRule()
+    {
+        const string Head = "[assembly: SuppressMessage(\n";
+        using var repo = TempRepo.Create(isGitRepo: false);
+        repo.Write("G.cs", Head + "\"Naming\", \"RKCS002\")]\n" + Head + "\"Naming\", \"RKCS003\")]\n");
+        var baseline = BaselineMatcher.Create(
+            [Suppress(1, "RKCS002"), Suppress(3, "RKCS003")],
+            new SourceLineReader(repo.Root));
+
+        repo.Write("G.cs", Head + "\"Naming\", \"RKCS002\")]\n" + Head + "\"Naming\", \"RKCS005\")]\n" + Head +
+            "\"Naming\", \"RKCS003\")]\n");
+        var marks = BaselineMatcher.FindNew(
+            [Suppress(1, "RKCS002"), Suppress(3, "RKCS005"), Suppress(5, "RKCS003")],
+            baseline,
+            new SourceLineReader(repo.Root));
+        CollectionAssert.AreEqual(new[] { false, true, false }, marks.ToArray());
+    }
+
+    private static Violation Suppress(Int32 line, string ruleId)
+    {
+        return new Suppression("G.cs", line, [ruleId], "이유", "[assembly: SuppressMessage]", "csharp")
+            .ToFingerprintViolation();
+    }
+
     [TestMethod]
     public void SavedBaselineLoadsBack()
     {

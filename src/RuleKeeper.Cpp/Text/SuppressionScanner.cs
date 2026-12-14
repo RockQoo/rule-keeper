@@ -12,17 +12,13 @@ internal sealed class SuppressionScanner
     private const string OwnRulePrefix = "RKCPP";
     private const string EndForm = "NOLINTEND";
 
-    private readonly IReadOnlyList<(Regex Pattern, bool IsEnabled)> _checkRules;
-    private readonly IReadOnlyList<string> _enabledPatterns;
+    private readonly IReadOnlyList<string> _enabledChecks;
 
-    // checks: clang-tidy 설정의 Checks 항목을 적힌 차례대로("-*", "readability-*", "-readability-magic-numbers").
-    // clang-tidy처럼 뒤에 적힌 항목이 앞 항목을 이긴다.
-    public SuppressionScanner(IReadOnlyList<string> checks)
+    // enabledChecks: 설정이 실제로 켜는 clang-tidy 검사 이름("clang-tidy --list-checks"의 결과).
+    // 와일드카드와 차례("-*,readability-*,-readability-magic-numbers")는 clang-tidy가 이미 풀어 둔 목록이다.
+    public SuppressionScanner(IReadOnlyList<string> enabledChecks)
     {
-        _enabledPatterns = [.. checks.Where(check => !check.StartsWith('-'))];
-        _checkRules = [.. checks.Select(check => check.StartsWith('-')
-            ? (ToRegex(check[1..]), false)
-            : (ToRegex(check), true))];
+        _enabledChecks = enabledChecks;
     }
 
     public void Scan(
@@ -53,6 +49,7 @@ internal sealed class SuppressionScanner
         }
     }
 
+    // NOLINT의 검사 이름(와일드카드 가능)이 켜진 검사 하나라도 끄면 대상이다.
     private bool IsChecked(string rule)
     {
         if (rule == NolintMap.AllRules || rule.StartsWith(OwnRulePrefix, StringComparison.Ordinal))
@@ -60,22 +57,8 @@ internal sealed class SuppressionScanner
             return true;
         }
 
-        if (!rule.Contains('*'))
-        {
-            return _checkRules.LastOrDefault(check => check.Pattern.IsMatch(rule)).IsEnabled;
-        }
-
-        // "readability-*"처럼 표시에도 '*'가 있으면 '*' 앞부분이 켠 검사 이름과 겹치는지만 본다.
-        var rulePrefix = GetPrefix(rule);
-        return _enabledPatterns.Select(GetPrefix).Any(patternPrefix =>
-            patternPrefix.StartsWith(rulePrefix, StringComparison.Ordinal) ||
-            rulePrefix.StartsWith(patternPrefix, StringComparison.Ordinal));
-    }
-
-    private static string GetPrefix(string glob)
-    {
-        var star = glob.IndexOf('*');
-        return star < 0 ? glob : glob[..star];
+        var pattern = ToRegex(rule);
+        return _enabledChecks.Any(check => pattern.IsMatch(check));
     }
 
     private static Regex ToRegex(string glob)

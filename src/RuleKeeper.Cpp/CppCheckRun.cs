@@ -58,7 +58,7 @@ internal sealed class CppCheckRun
         await LogAsync($"[cpp] {tools.BinFolder}, 컴파일 명령 {databaseSeconds:F1}초, 컴파일 단위 {plan.Units.Count}개");
         await RunEnginesAsync(tools, plan.Units, plan.Units, token);
         var headerUnitCount = await RunUnseenHeadersAsync(tools, plan, precompiledHeaders, token);
-        var textFileCount = RunTextRules(plan);
+        var textFileCount = await RunTextRulesAsync(tools, plan, token);
         return CreateResult(plan, headerUnitCount, textFileCount);
     }
 
@@ -139,7 +139,7 @@ internal sealed class CppCheckRun
     }
 
     // 바뀐 파일만 볼 때는 바뀐 파일, 저장소 전체를 볼 때는 libclang이 본 파일(소스 + 저장소 안 헤더).
-    private Int32 RunTextRules(CheckPlan plan)
+    private async Task<Int32> RunTextRulesAsync(LlvmTools tools, CheckPlan plan, CancellationToken token)
     {
         var files = _scope.IsChangedOnly
             ? _request.ChangedFiles!.Where(file => !_scope.IsExcluded(file))
@@ -147,13 +147,26 @@ internal sealed class CppCheckRun
                 .Concat(plan.Units.Select(unit => _scope.ToReportPath(unit.File)!))
                 .Concat(plan.TextOnlyFiles);
         var paths = files.Where(file => file is not null).Distinct(StringComparer.Ordinal).ToList();
-        var suppressionScanner = new SuppressionScanner(LoadTidyConfig().Checks);
+        var suppressionScanner = new SuppressionScanner(await ListEnabledChecksAsync(tools, token));
         foreach (var path in paths)
         {
             TextRules.Check(_factory, _collector, suppressionScanner, _scope.ToFullPath(path), path);
         }
 
         return paths.Count;
+    }
+
+    // NOLINT 이유 검사(RKCPP019)가 볼 켜진 검사 목록. 얻지 못하면 검사가 끝나지 않은 것으로 센다.
+    private async Task<IReadOnlyList<string>> ListEnabledChecksAsync(LlvmTools tools, CancellationToken token)
+    {
+        var enabledChecks = await TidyRunner.ListEnabledChecksAsync(
+            tools.ClangTidy, WriteTidyConfig(), _workFolder, _request.Deadline, token);
+        if (enabledChecks is null)
+        {
+            _collector.AddFailure("clang-tidy --list-checks로 켜진 검사 목록을 얻지 못해 NOLINT 이유 검사가 RKCPP 규칙만 봤다");
+        }
+
+        return enabledChecks ?? [];
     }
 
     private CheckerResult CreateResult(CheckPlan plan, Int32 headerUnitCount, Int32 textFileCount)

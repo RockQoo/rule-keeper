@@ -190,7 +190,19 @@ public sealed class HookRunner
         var isNotified = fingerprint is not null && fingerprint == target.State.NotifiedConfigDisables;
         target.State.NotifiedConfigDisables = fingerprint ?? target.State.NotifiedConfigDisables;
         var configDisables = isNotified ? [] : report.ConfigDisables.ToList();
-        return HookMessages.Notice(report.RepoRoot, [.. report.NewSuppressions], configDisables);
+        var newSuppressions = report.NewSuppressions.ToList();
+        var notifiedKeys = target.State.NotifiedSuppressions.ToHashSet(StringComparer.Ordinal);
+        var unnotifiedSuppressions = newSuppressions
+            .Where(suppression => !notifiedKeys.Contains(GetNoticeKey(suppression)))
+            .ToList();
+        target.State.NotifiedSuppressions = [.. newSuppressions.Select(GetNoticeKey).Distinct(StringComparer.Ordinal)];
+        return HookMessages.Notice(report.RepoRoot, unnotifiedSuppressions, configDisables);
+    }
+
+    private static string GetNoticeKey(ReportedSuppression suppression)
+    {
+        var ruleIds = string.Join(',', suppression.RuleIds);
+        return string.Join('\n', suppression.Path, suppression.Form, ruleIds, suppression.Reason);
     }
 
     // 코드는 그대로이고 설정만 바뀐 경우: 같은 목록을 이미 알렸으면 다시 알리지 않는다.

@@ -169,7 +169,8 @@ class·struct·union 정의의 줄 수가 300줄을 넘으면 warning, 500줄을
 이 위반은 `NOLINT`로 끌 수 없다(이유 없는 `// NOLINT`가 자기 위반까지 끄지 않게).
 
 대상은 rule-keeper가 보고하는 검사뿐이다: `RKCPP` 규칙과 rule-keeper가 켠 clang-tidy 검사(`rules/cpp.clang-tidy` + `cpp.clangTidy.checks`).
-켜지 않은 검사(`cppcoreguidelines-avoid-magic-numbers` 등)나 컴파일 경고(`clang-diagnostic-*`)를 끈 표시는 보지 않는다. 표시에 `*`가 있으면(`readability-*`) 켠 검사와 이름이 겹칠 때 대상이다.
+켜지 않은 검사(`cppcoreguidelines-avoid-magic-numbers` 등)나 컴파일 경고(`clang-diagnostic-*`)를 끈 표시는 보지 않는다. 켠 검사는 `clang-tidy --list-checks`가 설정의 와일드카드와 차례를 푼 목록이다.
+표시에 `*`가 있으면(`readability-*`) 그 목록의 검사 하나라도 맞을 때 대상이다(`-*,readability-*,-readability-magic-numbers`에서 `readability-magic-*`는 대상이 아니다).
 
 이유를 적고 끈 곳은 위반이 아니라 보고서의 끄기 목록(`suppressions`)에 남고, 이번 작업에서 새로 끈 곳은 Stop 훅이 사람에게 알린다.
 

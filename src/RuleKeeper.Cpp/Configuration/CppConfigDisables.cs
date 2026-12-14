@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using RuleKeeper.Core.Checking;
 using RuleKeeper.Core.Configuration;
 
@@ -6,7 +7,7 @@ namespace RuleKeeper.Cpp.Configuration;
 
 // rule-keeper.json의 cpp 구역에서 검사를 끄거나 막지 않는 수준으로 낮춘 변경을 찾는다(막지 않고 사람에게 알린다):
 // cpp.rules.severity를 none·info로 바꾼 규칙, cpp.rules.defaultTidySeverity를 info로 바꾼 것,
-// cpp.clangTidy.checks에 새로 넣은 '-검사'.
+// cpp.clangTidy.checks에서 새로 꺼진 '-검사'(clang-tidy처럼 뒤에 적힌 항목이 이기므로 차례만 바꿔도 꺼진다).
 internal static class CppConfigDisables
 {
     private const string RulesKey = "rules";
@@ -36,10 +37,13 @@ internal static class CppConfigDisables
             disables.Add($"{change.Path}: cpp.rules.{DefaultTidySeverityKey} = {newDefault}");
         }
 
-        var oldChecks = ReadDisabledChecks(oldSection).ToHashSet(StringComparer.Ordinal);
-        disables.AddRange(ReadDisabledChecks(newSection)
-            .Where(check => !oldChecks.Contains(check))
-            .Select(check => $"{change.Path}: cpp.clangTidy.checks에 '{check}'를 넣었다"));
+        var oldChecks = ReadChecks(oldSection);
+        var newChecks = ReadChecks(newSection);
+        disables.AddRange(newChecks
+            .Where(check => check.StartsWith('-'))
+            .Distinct(StringComparer.Ordinal)
+            .Where(check => IsDisabled(newChecks, check[1..]) == true && IsDisabled(oldChecks, check[1..]) != true)
+            .Select(check => $"{change.Path}: cpp.clangTidy.checks에서 '{check}'로 검사를 껐다"));
         return disables;
     }
 
@@ -75,11 +79,22 @@ internal static class CppConfigDisables
         return severities;
     }
 
-    private static IEnumerable<string> ReadDisabledChecks(JsonElement? section)
+    private static string[] ReadChecks(JsonElement? section)
     {
         var checks = ReadString(GetObject(section, ClangTidyKey), ChecksKey) ?? string.Empty;
-        return checks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(check => check.StartsWith('-'));
+        return checks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    // 목록에서 이 검사(이름이나 '*' 패턴)를 마지막으로 맞춘 항목이 '-'면 true, 켜는 항목이면 false, 없으면 null.
+    private static bool? IsDisabled(IReadOnlyList<string> checks, string target)
+    {
+        var last = checks.LastOrDefault(check => ToRegex(check.TrimStart('-')).IsMatch(target));
+        return last?.StartsWith('-');
+    }
+
+    private static Regex ToRegex(string glob)
+    {
+        return new Regex("^" + Regex.Escape(glob).Replace(@"\*", ".*") + "$", RegexOptions.CultureInvariant);
     }
 
     private static JsonElement? GetObject(JsonElement? element, string key)

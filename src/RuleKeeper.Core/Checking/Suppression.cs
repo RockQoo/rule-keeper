@@ -11,12 +11,15 @@ public sealed record Suppression(
     string Form,
     string Language)
 {
-    // baseline 지문에 쓰는 규칙 자리. 위반 지문과 섞이지 않는다.
+    // baseline 지문에 쓰는 규칙 자리의 앞부분. 위반 지문과 섞이지 않는다.
     public const string FingerprintRuleId = "SUPPRESSION";
 
     // baseline 비교와 저장에 위반과 같은 지문 계산을 쓰려고 위반 모양으로 바꾼다.
+    // 규칙 자리에 끈 모양과 규칙 ID를 넣는다. 여러 줄 [SuppressMessage( 는 보고 줄(첫 줄)이 같아도
+    // 끈 규칙이 다르면 다른 끄기로 알아보고, 끈 규칙을 바꾸면 새로 끈 것으로 본다.
     public Violation ToFingerprintViolation()
     {
-        return new Violation(FingerprintRuleId, Severity.Info, Path, Line, 0, Reason, Language);
+        var ruleId = $"{FingerprintRuleId}:{Form}:{string.Join(',', RuleIds)}";
+        return new Violation(ruleId, Severity.Info, Path, Line, 0, Reason, Language);
     }
 }

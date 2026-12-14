@@ -41,6 +41,26 @@ public sealed partial class HookTests
         Assert.AreEqual(HookResponse.Allow, await RunHookAsync(checker, repo, Input("s1", false)));
     }
 
+    // 커밋하지 않은 채 다른 파일만 고쳐 다시 끝내도 이미 알린 끈 곳은 다시 알리지 않는다.
+    [TestMethod]
+    public async Task NotifiedSuppressionIsNotRepeatedAsync()
+    {
+        using var repo = CreateRepoWithChange("b.fake", "OFF: 외부 계약이 정한 이름\n");
+        var checker = new FakeChecker();
+        var first = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(first.SystemMessage, "외부 계약이 정한 이름");
+
+        repo.Write("c.fake", "good\n");
+        var second = await RunHookAsync(checker, repo, Input("s1", false));
+        Assert.AreEqual(2, checker.CallCount);
+        Assert.IsFalse(second.SystemMessage?.Contains("외부 계약이 정한 이름") ?? false, second.SystemMessage);
+
+        repo.Write("c.fake", "OFF: 새로 끈 곳\n");
+        var third = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(third.SystemMessage, "새로 끈 곳");
+        Assert.IsFalse(third.SystemMessage!.Contains("외부 계약이 정한 이름", StringComparison.Ordinal));
+    }
+
     [TestMethod]
     public async Task BaselinedSuppressionIsSilentAsync()
     {
@@ -91,6 +111,20 @@ public sealed partial class HookTests
         Assert.AreEqual(0, checker.CallCount);
 
         Assert.AreEqual(HookResponse.Allow, await RunHookAsync(checker, repo, Input("s1", false)));
+    }
+
+    // 새 위반을 baseline에 넣으면 막히지 않는다. 막지는 않되 사람에게 알린다.
+    [TestMethod]
+    public async Task BaselineGrowthIsNotifiedAsync()
+    {
+        using var repo = CreateRepoWithChange("b.fake", "BAD\n");
+        var run = await new CheckEngine([new FakeChecker()], repo.Root)
+            .RunAsync(new CheckOptions { RepoRoot = repo.Root }, CancellationToken.None);
+        BaselineMatcher.Create(run.Violations, new SourceLineReader(repo.Root)).Save(repo.Root);
+
+        var response = await RunHookAsync(new FakeChecker(), repo, Input("s1", false));
+        Assert.IsFalse(response.IsBlock);
+        StringAssert.Contains(response.SystemMessage, BaselineFile.FileName);
     }
 
     private static TempRepo CreateRepoWithChange(string path, string content)
