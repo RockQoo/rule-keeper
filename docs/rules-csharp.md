@@ -110,9 +110,9 @@ foreach (var pair in fields)
 }
 ```
 
-- 여러 개로 다루는 쓰임(하나라도 있으면 복수형): `foreach` 대상, 컬렉션 인터페이스나 배열을 받는 확장 메서드(LINQ의 `Select`, `Any`, `Count()` 등), `Count`·`Length`·`LongLength`와 컬렉션 인터페이스를 구현한 멤버(`Add`, `Remove`, `Clear`, `Contains` 등), 자기와 다른 컬렉션 타입 매개변수로 넘김(`IEnumerable<T>` 등), spread(`[.. x]`), 범위 인덱스(`x[1..]`), 컬렉션 초기화(`new() { 1, 2 }`, `[a, b]`).
+- 여러 개로 다루는 쓰임(하나라도 있으면 복수형): `foreach` 대상, 컬렉션 인터페이스나 배열을 받는 확장 메서드(LINQ의 `Select`, `Any`, `Count()` 등), `Count`·`Length`·`LongLength`와 컬렉션 인터페이스에 같은 이름이 있는 멤버(`Add`, `Remove`, `Clear`, `Contains`, `Keys`, `Values` 등. `Dictionary.Keys`처럼 인터페이스를 명시적으로 구현하고 공개 멤버를 따로 둔 것도 같다), `ContainsValue`·`TryAdd`·`TryRemove`, 자기와 다른 컬렉션 타입 매개변수로 넘김(`IEnumerable<T>` 등), spread(`[.. x]`), 범위 인덱스(`x[1..]`), 컬렉션 초기화(`new() { 1, 2 }`, `[a, b]`).
 - 단건 접근: 인덱서(`x["key"]`, `x?["key"]`), `TryGetValue`·`ContainsKey`·`GetValueOrDefault`, 키 초기화(`new JsonObject { ["id"] = 1 }`), 컬렉션 인터페이스에서 오지 않은 그 타입 고유 멤버(`AsObject()`, `ToJsonString()`, `DeepClone()` 등).
-- 세지 않는 쓰임: 같은 타입이나 `object` 매개변수로 넘김, 반환, 대입, 패턴 검사, `object` 멤버(`ToString` 등). 단건 접근이 하나 이상 있어야 단수 이름이 되므로, 세지 않는 쓰임만 있으면 복수형이 필요하다.
+- 세지 않는 쓰임: 같은 타입이나 `object` 매개변수로 넘김, 반환, 대입, 패턴 검사, `object` 멤버(`ToString`·`Equals`·`GetHashCode`, 재정의한 것도). 단건 접근이 하나 이상 있어야 단수 이름이 되므로, 세지 않는 쓰임만 있으면 복수형이 필요하다.
 - 쓰임을 보는 범위: 지역 변수·패턴 변수·out 변수는 선언한 멤버 안, 매개변수는 본문이 있는 메서드·생성자·지역 함수·람다의 본문(record가 아닌 타입의 기본 생성자 매개변수는 그 타입 안), private 필드·속성은 한 곳에만 선언된(partial로 나뉘지 않은) 그 타입 안.
 - 쓰임을 모르는 선언은 복수형을 요구한다: 공개·internal 필드와 속성, 위치 record 매개변수(공개 속성이 된다), abstract·인터페이스·delegate처럼 본문 없는 매개변수.
 - 같은 멤버를 가리키면 한정 방식과 상관없이 쓰임으로 센다: `this._map`, `other._map`(같은 타입의 다른 인스턴스), `Owner.s_map`, `other?._map`. 캐스트·`as`·`??`·조건 식(`a ? x : y`)은 값을 그대로 넘기므로 그 바깥 쓰임으로 본다(`foreach (var pair in map ?? fallback)`은 여러 개로 다루는 쓰임). 초기화식도 괄호·`!`·캐스트를 벗겨 보고, `??`·조건 식은 두 쪽 중 센 쪽(여러 개 > 단건 > 세지 않음)을 따른다.

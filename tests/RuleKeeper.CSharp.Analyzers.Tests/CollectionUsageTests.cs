@@ -315,4 +315,53 @@ public sealed class CollectionUsageTests
         var diagnostics = await RunAsync(Source);
         Assert.AreEqual("RKCS003:7", AnalyzerRunner.Describe(diagnostics));
     }
+
+    // 재정의한 object 멤버(ToString 등)는 단건 접근이 아니다.
+    [TestMethod]
+    public async Task OverriddenObjectMemberIsNeutralAsync()
+    {
+        const string Source = """
+            using System.Text.Json.Nodes;
+
+            public static class Printer
+            {
+                public static string Show(JsonObject request)
+                {
+                    return request.ToString();
+                }
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS003:5", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    // 인터페이스를 명시적으로 구현한 타입의 공개 멤버(Dictionary.Keys·Values·Remove)와 TryAdd·ContainsValue도 여러 개로 다룬다.
+    [TestMethod]
+    public async Task DictionaryCollectionMembersNeedPluralAsync()
+    {
+        const string Source = """
+            using System.Collections.Generic;
+
+            public static class Reader
+            {
+                public static System.Int32 Read(
+                    Dictionary<string, System.Int32> keyed,
+                    SortedDictionary<string, System.Int32> sorted,
+                    Dictionary<string, System.Int32> removed,
+                    Dictionary<string, System.Int32> searched,
+                    Dictionary<string, System.Int32> added)
+                {
+                    var total = keyed["a"] + sorted["a"] + removed["a"] + searched["a"] + added["a"];
+                    total += keyed.Keys.Count + sorted.Values.Count;
+                    total += removed.Remove("a", out var value) ? value : 0;
+                    total += searched.ContainsValue(1) ? 1 : 0;
+                    return total + (added.TryAdd("b", 2) ? 1 : 0);
+                }
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual(
+            "RKCS003:6,RKCS003:7,RKCS003:8,RKCS003:9,RKCS003:10",
+            AnalyzerRunner.Describe(diagnostics));
+    }
 }
