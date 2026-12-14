@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using RuleKeeper.Core.Checking;
 using RuleKeeper.Core.Configuration;
+using RuleKeeper.Cpp.Tidy;
 
 namespace RuleKeeper.Cpp.Configuration;
 
@@ -37,14 +38,42 @@ internal static class CppConfigDisables
             disables.Add($"{change.Path}: cpp.rules.{DefaultTidySeverityKey} = {newDefault}");
         }
 
-        var oldChecks = ReadChecks(oldSection);
-        var newChecks = ReadChecks(newSection);
-        disables.AddRange(newChecks
+        disables.AddRange(FindTidyChecks(change, ReadChecks(oldSection), ReadChecks(newSection)));
+        return disables;
+    }
+
+    // 기본 설정(rules/cpp.clang-tidy) 뒤에 프로젝트 checks를 붙인 실제 목록으로 따진다.
+    // '-패턴'마다 그 패턴과 그 패턴이 덮는 켜는 항목(검사 이름)을 후보로 삼아, 지금 그 후보를 끈 것이 이 항목이고
+    // 예전에는 꺼져 있지 않았으면 알린다. 와일드카드 문자열만 비교하면 '-*' 뒤에 켠 검사를 '-readability-*'로 끈 것을 놓친다.
+    private static IEnumerable<string> FindTidyChecks(
+        ConfigFileChange change,
+        string[] oldUserChecks,
+        string[] newUserChecks)
+    {
+        var baseChecks = ReadBaseChecks(change.ToolRoot);
+        var oldChecks = baseChecks.Concat(oldUserChecks).ToList();
+        var newChecks = baseChecks.Concat(newUserChecks).ToList();
+        var enabledNames = oldChecks.Concat(newChecks)
+            .Where(check => !check.StartsWith('-'))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return newUserChecks
             .Where(check => check.StartsWith('-'))
             .Distinct(StringComparer.Ordinal)
-            .Where(check => IsDisabled(newChecks, check[1..]) == true && IsDisabled(oldChecks, check[1..]) != true)
-            .Select(check => $"{change.Path}: cpp.clangTidy.checks에서 '{check}'로 검사를 껐다"));
-        return disables;
+            .Where(check =>
+            {
+                var pattern = ToRegex(check[1..]);
+                var candidates = enabledNames.Where(name => pattern.IsMatch(name)).Append(check[1..]);
+                return candidates.Any(name =>
+                    FindLast(newChecks, name) == check && FindLast(oldChecks, name)?.StartsWith('-') != true);
+            })
+            .Select(check => $"{change.Path}: cpp.clangTidy.checks에서 '{check}'로 검사를 껐다");
+    }
+
+    private static IReadOnlyList<string> ReadBaseChecks(string toolRoot)
+    {
+        var path = Path.Combine(CppToolFiles.GetRulesFolder(toolRoot), TidyConfig.FileName);
+        return File.Exists(path) ? TidyConfig.Parse(File.ReadAllText(path)).Checks : [];
     }
 
     private static List<string> FindSeverities(string path, JsonElement? oldSection, JsonElement? newSection)
@@ -85,11 +114,10 @@ internal static class CppConfigDisables
         return checks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
-    // 목록에서 이 검사(이름이나 '*' 패턴)를 마지막으로 맞춘 항목이 '-'면 true, 켜는 항목이면 false, 없으면 null.
-    private static bool? IsDisabled(IReadOnlyList<string> checks, string target)
+    // 목록에서 이 검사(이름이나 '*' 패턴)를 마지막으로 맞춘 항목. 없으면 null.
+    private static string? FindLast(IReadOnlyList<string> checks, string target)
     {
-        var last = checks.LastOrDefault(check => ToRegex(check.TrimStart('-')).IsMatch(target));
-        return last?.StartsWith('-');
+        return checks.LastOrDefault(check => ToRegex(check.TrimStart('-')).IsMatch(target));
     }
 
     private static Regex ToRegex(string glob)

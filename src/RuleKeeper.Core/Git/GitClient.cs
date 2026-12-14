@@ -101,7 +101,8 @@ public static class GitClient
             return result.Output;
         }
 
-        var tree = await RunAsync(repoRoot, ["ls-tree", "--name-only", commit, "--", gitPath], token);
+        // --full-tree: 경로를 작업 폴더(하위 폴더일 수 있다)가 아니라 저장소 최상위 기준으로 읽게 한다.
+        var tree = await RunAsync(repoRoot, ["ls-tree", "--full-tree", "--name-only", commit, "--", gitPath], token);
         if (tree.ExitCode == 0 && tree.Output.Trim().Length == 0)
         {
             return null;

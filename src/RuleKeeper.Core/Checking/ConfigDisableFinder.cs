@@ -15,6 +15,7 @@ public static class ConfigDisableFinder
     private const string EntriesKey = "entries";
     private const string FingerprintKey = "fingerprint";
     private const string CountKey = "count";
+    private const string RuleIdKey = "ruleId";
 
     // 바뀐 파일 중 설정 파일(rule-keeper.json과 검사기가 읽는 설정 파일)의 작업 전·후 내용.
     public static async Task<IReadOnlyList<ConfigFileChange>> ReadChangesAsync(
@@ -123,21 +124,37 @@ public static class ConfigDisableFinder
     }
 
     // baseline에 기존 위반(또는 끈 곳)을 더하면 그 위반은 막지 않고 끈 곳은 알리지 않는다.
+    // 위반과 끈 곳은 나눠 센다. 끈 곳 지문 형식이 바뀌어 다시 만든 baseline을 위반이 늘어난 것처럼 알리지 않게 한다.
     private static IEnumerable<string> FindInBaseline(ConfigFileChange change)
     {
         var oldCounts = ReadBaselineCounts(change.OldText);
-        var addedCount = ReadBaselineCounts(change.NewText)
-            .Sum(pair => Math.Max(0, pair.Value - oldCounts.GetValueOrDefault(pair.Key)));
-        if (addedCount > 0)
+        var additions = ReadBaselineCounts(change.NewText)
+            .Select(pair => (pair.Key.IsSuppression, Count: pair.Value - oldCounts.GetValueOrDefault(pair.Key)))
+            .Where(item => item.Count > 0)
+            .ToList();
+        var violationCount = additions.Where(item => !item.IsSuppression).Sum(item => item.Count);
+        var suppressionCount = additions.Where(item => item.IsSuppression).Sum(item => item.Count);
+        var parts = new List<string>();
+        if (violationCount > 0)
         {
-            yield return $"{change.Path}: 기존 위반으로 {addedCount}건을 더했다(그 위반은 막지 않는다)";
+            parts.Add($"기존 위반 {violationCount}건(그 위반은 막지 않는다)");
+        }
+
+        if (suppressionCount > 0)
+        {
+            parts.Add($"끈 곳 {suppressionCount}곳(그 끈 곳은 알리지 않는다)");
+        }
+
+        if (parts.Count > 0)
+        {
+            yield return $"{change.Path}: {string.Join(", ", parts)}을 더했다";
         }
     }
 
-    // 지문 → 개수.
-    private static Dictionary<string, Int32> ReadBaselineCounts(string? text)
+    // (지문, 끈 곳인지) → 개수.
+    private static Dictionary<(string Fingerprint, bool IsSuppression), Int32> ReadBaselineCounts(string? text)
     {
-        var counts = new Dictionary<string, Int32>(StringComparer.Ordinal);
+        var counts = new Dictionary<(string Fingerprint, bool IsSuppression), Int32>();
         if (ConfigFileChange.ReadJsonProperty(text, EntriesKey) is not { ValueKind: JsonValueKind.Array } entries)
         {
             return counts;
@@ -149,12 +166,18 @@ public static class ConfigDisableFinder
                 fingerprint.ValueKind == JsonValueKind.String)
             {
                 var hasCount = entry.TryGetProperty(CountKey, out var count) && count.TryGetInt32(out _);
-                var key = fingerprint.GetString()!;
+                var key = (fingerprint.GetString()!, IsSuppressionEntry(entry));
                 counts[key] = counts.GetValueOrDefault(key) + (hasCount ? count.GetInt32() : 1);
             }
         }
 
         return counts;
+    }
+
+    private static bool IsSuppressionEntry(JsonElement entry)
+    {
+        return entry.TryGetProperty(RuleIdKey, out var ruleId) && ruleId.ValueKind == JsonValueKind.String &&
+            ruleId.GetString()!.StartsWith(Suppression.FingerprintRuleId, StringComparison.Ordinal);
     }
 
     // RuleKeeperConfig와 같은 뜻: languages가 있으면 그 목록, 없으면 구역이 있는 언어.

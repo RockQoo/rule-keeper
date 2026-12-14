@@ -44,6 +44,7 @@ internal sealed class CppCheckRun
 
         ReportWriter.EnsureFolder(_request.RepoRoot);
         Directory.CreateDirectory(_workFolder);
+        var enabledChecks = await ListEnabledChecksAsync(tools, token);
         var stopwatch = Stopwatch.StartNew();
         var database = await DatabaseSource.LoadAsync(
             _request.RepoRoot, _workFolder, _options, _request.Deadline, token);
@@ -58,7 +59,7 @@ internal sealed class CppCheckRun
         await LogAsync($"[cpp] {tools.BinFolder}, 컴파일 명령 {databaseSeconds:F1}초, 컴파일 단위 {plan.Units.Count}개");
         await RunEnginesAsync(tools, plan.Units, plan.Units, token);
         var headerUnitCount = await RunUnseenHeadersAsync(tools, plan, precompiledHeaders, token);
-        var textFileCount = await RunTextRulesAsync(tools, plan, token);
+        var textFileCount = RunTextRules(plan, enabledChecks);
         return CreateResult(plan, headerUnitCount, textFileCount);
     }
 
@@ -139,7 +140,7 @@ internal sealed class CppCheckRun
     }
 
     // 바뀐 파일만 볼 때는 바뀐 파일, 저장소 전체를 볼 때는 libclang이 본 파일(소스 + 저장소 안 헤더).
-    private async Task<Int32> RunTextRulesAsync(LlvmTools tools, CheckPlan plan, CancellationToken token)
+    private Int32 RunTextRules(CheckPlan plan, IReadOnlyList<string> enabledChecks)
     {
         var files = _scope.IsChangedOnly
             ? _request.ChangedFiles!.Where(file => !_scope.IsExcluded(file))
@@ -147,7 +148,7 @@ internal sealed class CppCheckRun
                 .Concat(plan.Units.Select(unit => _scope.ToReportPath(unit.File)!))
                 .Concat(plan.TextOnlyFiles);
         var paths = files.Where(file => file is not null).Distinct(StringComparer.Ordinal).ToList();
-        var suppressionScanner = new SuppressionScanner(await ListEnabledChecksAsync(tools, token));
+        var suppressionScanner = new SuppressionScanner(enabledChecks);
         foreach (var path in paths)
         {
             TextRules.Check(_factory, _collector, suppressionScanner, _scope.ToFullPath(path), path);
@@ -156,14 +157,17 @@ internal sealed class CppCheckRun
         return paths.Count;
     }
 
-    // NOLINT 이유 검사(RKCPP019)가 볼 켜진 검사 목록. 얻지 못하면 검사가 끝나지 않은 것으로 센다.
+    // NOLINT 이유 검사(RKCPP019)가 볼 켜진 검사 목록. 엔진보다 먼저 얻어, 엔진이 시간 상한 가까이 끝나도 목록 때문에 실패하지 않게 한다.
+    // 얻지 못하면 C++ 검사가 끝나지 않은 것으로 센다(다른 도구 실패와 같게 C++ 위반은 막지 않고 사람에게 알린다).
     private async Task<IReadOnlyList<string>> ListEnabledChecksAsync(LlvmTools tools, CancellationToken token)
     {
         var enabledChecks = await TidyRunner.ListEnabledChecksAsync(
             tools.ClangTidy, WriteTidyConfig(), _workFolder, _request.Deadline, token);
         if (enabledChecks is null)
         {
-            _collector.AddFailure("clang-tidy --list-checks로 켜진 검사 목록을 얻지 못해 NOLINT 이유 검사가 RKCPP 규칙만 봤다");
+            _collector.AddFailure(
+                "clang-tidy --list-checks로 켜진 검사 목록을 얻지 못했다. " +
+                "NOLINT 이유를 다 확인하지 못해 C++ 검사를 끝나지 않은 것으로 보고 C++ 위반을 막지 않는다");
         }
 
         return enabledChecks ?? [];

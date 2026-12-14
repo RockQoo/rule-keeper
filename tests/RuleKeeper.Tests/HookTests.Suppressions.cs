@@ -61,6 +61,21 @@ public sealed partial class HookTests
         Assert.IsFalse(third.SystemMessage!.Contains("외부 계약이 정한 이름", StringComparison.Ordinal));
     }
 
+    // 같은 파일에 같은 규칙·같은 이유로 하나 더 끄면 그 하나는 새로 알린다.
+    [TestMethod]
+    public async Task SameReasonSuppressionAddedLaterIsNotifiedAsync()
+    {
+        using var repo = CreateRepoWithChange("b.fake", "OFF: 같은 이유\n");
+        var checker = new FakeChecker();
+        var first = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(first.SystemMessage, "b.fake:1");
+
+        repo.Write("b.fake", "OFF: 같은 이유\ngood\nOFF: 같은 이유\n");
+        var second = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(second.SystemMessage, "b.fake:3");
+        Assert.IsFalse(second.SystemMessage!.Contains("b.fake:1", StringComparison.Ordinal), second.SystemMessage);
+    }
+
     [TestMethod]
     public async Task BaselinedSuppressionIsSilentAsync()
     {

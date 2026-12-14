@@ -84,10 +84,10 @@ internal static partial class CSharpConfigDisables
         return Rank(isRecordRule ? "suggestion" : "warning");
     }
 
-    // generated_code = true인 구역 이름들.
+    // generated_code의 마지막 값이 true인 구역 이름들(한 구역에 여러 번 적으면 뒤의 값이 이긴다).
     private static HashSet<string> ReadGeneratedSections(string? text)
     {
-        var sections = new HashSet<string>(StringComparer.Ordinal);
+        var values = new Dictionary<string, bool>(StringComparer.Ordinal);
         var section = string.Empty;
         foreach (var rawLine in (text ?? string.Empty).Split('\n'))
         {
@@ -96,13 +96,13 @@ internal static partial class CSharpConfigDisables
             {
                 section = line[1..^1];
             }
-            else if (GeneratedCodeRegex().IsMatch(line))
+            else if (GeneratedCodeRegex().Match(line) is { Success: true } match)
             {
-                sections.Add(section);
+                values[section] = match.Groups["value"].Value.Equals("true", StringComparison.OrdinalIgnoreCase);
             }
         }
 
-        return sections;
+        return [.. values.Where(pair => pair.Value).Select(pair => pair.Key)];
     }
 
     // dotnet_analyzer_diagnostic.severity는 모든 분석기 규칙(RKCS 포함)을 바꾼다.
@@ -197,7 +197,7 @@ internal static partial class CSharpConfigDisables
     [GeneratedRegex(@"^dotnet_diagnostic\.(?<id>[^.\s]+)\.severity$", RegexOptions.IgnoreCase)]
     private static partial Regex DiagnosticKeyRegex();
 
-    [GeneratedRegex(@"^generated_code\s*=\s*true\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^generated_code\s*=\s*(?<value>\w+)", RegexOptions.IgnoreCase)]
     private static partial Regex GeneratedCodeRegex();
 
     [GeneratedRegex(@"<NoWarn[^>]*>(?<ids>[^<]*)</NoWarn>", RegexOptions.IgnoreCase)]

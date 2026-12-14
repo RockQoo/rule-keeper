@@ -186,8 +186,8 @@ baseline에 항목이 늘어난 변경은 훅이 사람에게 알린다(막지�
 
 대상은 rule-keeper가 보고하는 규칙뿐이다(RKCS·RKCPP 규칙, 켠 .NET 내장 검사, 켠 clang-tidy 검사). `#pragma warning disable CS0618`처럼 관계없는 컴파일러 경고를 끈 곳, 비활성 `#if` 구역 안의 `#pragma`는 보지 않는다.
 C++의 켠 검사는 `clang-tidy --list-checks`가 설정에서 푼 목록이다. `// NOLINT(readability-magic-*)`처럼 와일드카드를 써도 켠 검사 하나라도 끄면 대상이다.
-설정 파일로 끈 변경도 사람에게 알린다(막지는 않는다): `.editorconfig`·`.globalconfig`에서 보고하는 규칙의 심각도를 `none`·`silent`·`suggestion`으로 바꾼 줄(끈 곳 기록 `RKCS901`은 `none`·`silent`), `generated_code = true`, 프로젝트 파일의 `NoWarn`,
-`rule-keeper.json`의 `exclude` 추가, 언어 끄기, `csharp.formatCheck: false`, `cpp.rules.severity`의 `none`·`info`, `cpp.clangTidy.checks`에서 새로 꺼진 `-검사`(차례만 바꿔 꺼진 것 포함), `rule-keeper-baseline.json`에 더한 항목.
+설정 파일로 끈 변경도 사람에게 알린다(막지는 않는다): `.editorconfig`·`.globalconfig`에서 보고하는 규칙의 심각도를 `none`·`silent`·`suggestion`으로 바꾼 줄(끈 곳 기록 `RKCS901`은 `none`·`silent`), `generated_code = true`(한 구역에 여러 번 적으면 마지막 값), 프로젝트 파일의 `NoWarn`,
+`rule-keeper.json`의 `exclude` 추가, 언어 끄기, `csharp.formatCheck: false`, `cpp.rules.severity`의 `none`·`info`, `cpp.clangTidy.checks`에서 새로 꺼진 `-검사`(차례만 바꿔 꺼진 것, 켜져 있던 검사를 와일드카드로 끈 것 포함), `rule-keeper-baseline.json`에 더한 항목(기존 위반과 끈 곳을 나눠 센다).
 서드 파티 코드는 끄기가 아니라 `exclude`로 빼고, `exclude`는 사람만 고친다.
 
 ## 규칙

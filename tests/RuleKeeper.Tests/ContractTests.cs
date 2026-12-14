@@ -23,6 +23,22 @@ public sealed class ContractTests
             () => GitClient.GetCommittedChangesAsync(repo.Root, missingCommit, CancellationToken.None));
     }
 
+    // 하위 폴더를 대상으로 볼 때도 커밋에 있는데 읽지 못한 파일(개체 손상)을 새 파일(null)로 보지 않는다.
+    [TestMethod]
+    public async Task UnreadableFileInSubfolderIsNotNewAsync()
+    {
+        using var repo = TempRepo.Create();
+        repo.Write("sub/a.fake", "good\n");
+        repo.Commit();
+        var blob = repo.Git("rev-parse", "HEAD:sub/a.fake").Trim();
+        var objectPath = Path.Combine(repo.Root, ".git", "objects", blob[..2], blob[2..]);
+        File.SetAttributes(objectPath, FileAttributes.Normal);
+        File.Delete(objectPath);
+        var subfolder = Path.Combine(repo.Root, "sub");
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => GitClient.ShowFileAsync(subfolder, "HEAD", "sub/a.fake", CancellationToken.None));
+    }
+
     [TestMethod]
     public void ConcurrentJsonWritesDoNotCollide()
     {

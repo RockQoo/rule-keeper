@@ -1,3 +1,4 @@
+using RuleKeeper.Core.Baselines;
 using RuleKeeper.Core.Checking;
 using RuleKeeper.Core.Configuration;
 using RuleKeeper.Core.SourceText;
@@ -134,6 +135,18 @@ public sealed class SuppressionUnitTests
         Assert.HasCount(0, CSharpConfigDisables.Find(reverse));
     }
 
+    // 한 구역에 generated_code가 여러 번 있으면 마지막 값이 이긴다.
+    [TestMethod]
+    public void GeneratedCodeUsesLastValueInSection()
+    {
+        const string TrueThenFalse = "[*.cs]\ngenerated_code = true\ngenerated_code = false\n";
+        const string TrueOnly = "[*.cs]\ngenerated_code = true\n";
+        var removed = new ConfigFileChange(".editorconfig", TrueThenFalse, TrueOnly, ToolRoot);
+        Assert.HasCount(1, CSharpConfigDisables.Find(removed));
+        var added = new ConfigFileChange(".editorconfig", "[*.cs]\n", TrueThenFalse, ToolRoot);
+        Assert.HasCount(0, CSharpConfigDisables.Find(added));
+    }
+
     [TestMethod]
     public void ProjectNoWarnAndFormatCheckOffAreFound()
     {
@@ -189,6 +202,43 @@ public sealed class SuppressionUnitTests
         StringAssert.Contains(disables[0], "-modernize-use-auto");
         var reverse = new ConfigFileChange(RuleKeeperConfig.FileName, NewConfig, OldConfig, ToolRoot);
         Assert.HasCount(0, CppConfigDisables.Find(reverse));
+    }
+
+    // 켜져 있던 검사를 와일드카드로 꺼도 알린다(와일드카드 문자열 자체가 아니라 켜져 있던 검사로 따진다).
+    [TestMethod]
+    public void CppCheckTurnedOffByWildcardIsFound()
+    {
+        const string OldConfig = """{"cpp":{"clangTidy":{"checks":"-*,readability-identifier-naming"}}}""";
+        const string NewConfig =
+            """{"cpp":{"clangTidy":{"checks":"-*,readability-identifier-naming,-readability-*"}}}""";
+        var change = new ConfigFileChange(RuleKeeperConfig.FileName, OldConfig, NewConfig, ToolRoot);
+        var disables = CppConfigDisables.Find(change);
+        Assert.HasCount(1, disables);
+        StringAssert.Contains(disables[0], "-readability-*");
+    }
+
+    // baseline에 더한 것은 위반과 끈 곳을 나눠 센다. 끈 곳 지문만 바뀌어도 "기존 위반"이라고 하지 않는다.
+    [TestMethod]
+    public void BaselineGrowthSeparatesViolationsAndSuppressions()
+    {
+        const string OldEntry = """{ "fingerprint": "a1", "ruleId": "SUPPRESSION", "path": "a.cs", "text": "x" }""";
+        const string NewEntry = """{ "fingerprint": "b2", "ruleId": "SUPPRESSION:#pragma:RKCS005", "path": "a.cs" }""";
+        const string Violation = """{ "fingerprint": "c3", "ruleId": "RKCS005", "path": "a.cs", "count": 2 }""";
+        var oldBaseline = $$"""{ "version": 1, "entries": [{{OldEntry}}] }""";
+        var formatChanged = $$"""{ "version": 1, "entries": [{{NewEntry}}] }""";
+        var withViolation = $$"""{ "version": 1, "entries": [{{NewEntry}}, {{Violation}}] }""";
+
+        var change = new ConfigFileChange(BaselineFile.FileName, oldBaseline, formatChanged, ToolRoot);
+        var disables = ConfigDisableFinder.Find([], [change]);
+        Assert.HasCount(1, disables);
+        Assert.IsFalse(disables[0].Contains("기존 위반", StringComparison.Ordinal), disables[0]);
+        StringAssert.Contains(disables[0], "끈 곳 1곳");
+
+        var grown = new ConfigFileChange(BaselineFile.FileName, oldBaseline, withViolation, ToolRoot);
+        var grownDisables = ConfigDisableFinder.Find([], [grown]);
+        Assert.HasCount(1, grownDisables);
+        StringAssert.Contains(grownDisables[0], "기존 위반 2건");
+        StringAssert.Contains(grownDisables[0], "끈 곳 1곳");
     }
 
     [TestMethod]

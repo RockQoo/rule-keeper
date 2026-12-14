@@ -221,12 +221,34 @@ public sealed class HookRunner
         target.State.NotifiedConfigDisables = fingerprint ?? target.State.NotifiedConfigDisables;
         var configDisables = isNotified ? [] : report.ConfigDisables.ToList();
         var newSuppressions = report.NewSuppressions.ToList();
-        var notifiedKeys = target.State.NotifiedSuppressions.ToHashSet(StringComparer.Ordinal);
-        var unnotifiedSuppressions = newSuppressions
-            .Where(suppression => !notifiedKeys.Contains(GetNoticeKey(suppression)))
-            .ToList();
-        target.State.NotifiedSuppressions = [.. newSuppressions.Select(GetNoticeKey).Distinct(StringComparer.Ordinal)];
+        var unnotifiedSuppressions = FindUnnotified(newSuppressions, target.State.NotifiedSuppressions);
+        target.State.NotifiedSuppressions = [.. newSuppressions.Select(GetNoticeKey)];
         return HookMessages.Notice(report.RepoRoot, unnotifiedSuppressions, configDisables);
+    }
+
+    // 열쇠마다 이미 알린 개수를 세어, 지금 그보다 많으면 늘어난 만큼(뒤쪽 것)만 알린다.
+    // 줄만 밀린 끈 곳은 다시 알리지 않고, 같은 규칙·같은 이유로 하나 더 끈 곳은 알린다.
+    private static List<ReportedSuppression> FindUnnotified(
+        IReadOnlyList<ReportedSuppression> newSuppressions,
+        IReadOnlyList<string> notifiedKeys)
+    {
+        var remainingCounts = notifiedKeys
+            .GroupBy(key => key, StringComparer.Ordinal)
+            .ToDictionary(keys => keys.Key, keys => keys.Count(), StringComparer.Ordinal);
+        var unnotifiedSuppressions = new List<ReportedSuppression>();
+        foreach (var suppression in newSuppressions)
+        {
+            var key = GetNoticeKey(suppression);
+            if (remainingCounts.TryGetValue(key, out var count) && count > 0)
+            {
+                remainingCounts[key] = count - 1;
+                continue;
+            }
+
+            unnotifiedSuppressions.Add(suppression);
+        }
+
+        return unnotifiedSuppressions;
     }
 
     private static string GetNoticeKey(ReportedSuppression suppression)
