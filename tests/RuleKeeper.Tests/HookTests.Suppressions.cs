@@ -76,6 +76,21 @@ public sealed partial class HookTests
         Assert.IsFalse(second.SystemMessage!.Contains("b.fake:1", StringComparison.Ordinal), second.SystemMessage);
     }
 
+    // 같은 이유로 하나 더 끈 곳이 이미 알린 것보다 위에 생겨도 새로 끈 줄을 알린다(앞뒤 줄로 짝짓는다).
+    [TestMethod]
+    public async Task SameReasonSuppressionAddedAboveIsNotifiedAsync()
+    {
+        using var repo = CreateRepoWithChange("b.fake", "good\nOFF: 같은 이유\n");
+        var checker = new FakeChecker();
+        var first = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(first.SystemMessage, "b.fake:2");
+
+        repo.Write("b.fake", "OFF: 같은 이유\nother\ngood\nOFF: 같은 이유\n");
+        var second = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(second.SystemMessage, "b.fake:1");
+        Assert.IsFalse(second.SystemMessage!.Contains("b.fake:4", StringComparison.Ordinal), second.SystemMessage);
+    }
+
     [TestMethod]
     public async Task BaselinedSuppressionIsSilentAsync()
     {
