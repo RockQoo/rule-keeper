@@ -17,19 +17,7 @@ internal static class CollectionUsage
 {
     private const string RangeTypeName = "System.Range";
 
-    private static readonly string[] s_keyLookupNames = { "TryGetValue", "ContainsKey", "GetValueOrDefault" };
-    private static readonly string[] s_sizeMemberNames = { "Count", "Length", "LongLength" };
     private static readonly string[] s_keyedInterfaceNames = { "IDictionary", "IReadOnlyDictionary" };
-
-    // 컬렉션 인터페이스에는 없지만 값 전체를 훑거나(ContainsValue) Add·Remove와 같은 일을 하는(TryAdd, TryRemove) 멤버.
-    private static readonly string[] s_collectionOperationNames = { "ContainsValue", "TryAdd", "TryRemove" };
-
-    private enum UseKind
-    {
-        Neutral,
-        Single,
-        Many,
-    }
 
     // 완화를 받는 타입. 지금은 키로 하나를 꺼내는 사전형(IDictionary·IReadOnlyDictionary 구현)만이다.
     // List·배열처럼 정수 위치로 읽는 컨테이너까지 넓히려면 여기서 true를 돌려준다.
@@ -62,8 +50,8 @@ internal static class CollectionUsage
         CancellationToken cancellationToken)
     {
         var initializerUse = ClassifyInitializer(initializer);
-        var hasSingleUse = initializerUse == UseKind.Single;
-        if (initializerUse == UseKind.Many)
+        var hasSingleUse = initializerUse == CollectionUseKind.Single;
+        if (initializerUse == CollectionUseKind.Many)
         {
             return false;
         }
@@ -71,12 +59,12 @@ internal static class CollectionUsage
         foreach (var reference in FindReferences(model, symbol, scope, cancellationToken))
         {
             var use = Classify(model, reference, declaredType, cancellationToken);
-            if (use == UseKind.Many)
+            if (use == CollectionUseKind.Many)
             {
                 return false;
             }
 
-            hasSingleUse |= use == UseKind.Single;
+            hasSingleUse |= use == CollectionUseKind.Single;
         }
 
         return hasSingleUse;
@@ -107,20 +95,13 @@ internal static class CollectionUsage
             SymbolEqualityComparer.Default.Equals(referenced.OriginalDefinition, symbol.OriginalDefinition);
     }
 
-    // 괄호·!·캐스트로 감싼 초기화식도 같은 초기화다. ??·조건 식은 두 쪽 중 센 쪽을 따른다.
-    private static UseKind ClassifyInitializer(ExpressionSyntax? initializer)
+    // 괄호·!·캐스트·as로 감싼 초기화식도 같은 초기화다. ??·조건 식은 두 쪽 중 센 쪽을 따른다.
+    private static CollectionUseKind ClassifyInitializer(ExpressionSyntax? initializer)
     {
         switch (initializer)
         {
-            case ParenthesizedExpressionSyntax parenthesized:
-                return ClassifyInitializer(parenthesized.Expression);
-            case PostfixUnaryExpressionSyntax postfix
-                when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression):
-                return ClassifyInitializer(postfix.Operand);
-            case CastExpressionSyntax cast:
-                return ClassifyInitializer(cast.Expression);
-            case BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.AsExpression):
-                return ClassifyInitializer(binary.Left);
+            case { } wrapper when WrappedValue(wrapper) is { } inner:
+                return ClassifyInitializer(inner);
             case BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.CoalesceExpression):
                 return Stronger(ClassifyInitializer(binary.Left), ClassifyInitializer(binary.Right));
             case ConditionalExpressionSyntax conditional:
@@ -130,36 +111,49 @@ internal static class CollectionUsage
             case BaseObjectCreationExpressionSyntax { Initializer: { } objectInitializer }:
                 return ClassifyObjectInitializer(objectInitializer);
             case CollectionExpressionSyntax collection:
-                return collection.Elements.Count > 0 ? UseKind.Many : UseKind.Neutral;
+                return collection.Elements.Count > 0 ? CollectionUseKind.Many : CollectionUseKind.Neutral;
             case ArrayCreationExpressionSyntax { Initializer: not null }:
             case ImplicitArrayCreationExpressionSyntax:
             case InitializerExpressionSyntax:
-                return UseKind.Many;
+                return CollectionUseKind.Many;
             default:
-                return UseKind.Neutral;
+                return CollectionUseKind.Neutral;
         }
     }
 
+    private static ExpressionSyntax? WrappedValue(ExpressionSyntax expression)
+    {
+        return expression switch
+        {
+            ParenthesizedExpressionSyntax parenthesized => parenthesized.Expression,
+            PostfixUnaryExpressionSyntax postfix
+                when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) => postfix.Operand,
+            CastExpressionSyntax cast => cast.Expression,
+            BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.AsExpression) => binary.Left,
+            _ => null,
+        };
+    }
+
     // Many > Single > Neutral.
-    private static UseKind Stronger(UseKind left, UseKind right)
+    private static CollectionUseKind Stronger(CollectionUseKind left, CollectionUseKind right)
     {
         return left > right ? left : right;
     }
 
     // { ["id"] = 1 }은 키로 하나씩 넣는 것이고, { 1, 2 }나 { { "a", 1 } }는 여러 개를 Add한다.
-    private static UseKind ClassifyObjectInitializer(InitializerExpressionSyntax initializer)
+    private static CollectionUseKind ClassifyObjectInitializer(InitializerExpressionSyntax initializer)
     {
         if (initializer.IsKind(SyntaxKind.CollectionInitializerExpression))
         {
-            return UseKind.Many;
+            return CollectionUseKind.Many;
         }
 
         var hasKeyedAssignment = initializer.Expressions.Any(expression =>
             expression is AssignmentExpressionSyntax { Left: ImplicitElementAccessSyntax });
-        return hasKeyedAssignment ? UseKind.Single : UseKind.Neutral;
+        return hasKeyedAssignment ? CollectionUseKind.Single : CollectionUseKind.Neutral;
     }
 
-    private static UseKind Classify(
+    private static CollectionUseKind Classify(
         SemanticModel model,
         IdentifierNameSyntax reference,
         ITypeSymbol declaredType,
@@ -169,20 +163,22 @@ internal static class CollectionUsage
         switch (expression.Parent)
         {
             case ElementAccessExpressionSyntax access when access.Expression == expression:
-                return HasRangeArgument(model, access.ArgumentList, cancellationToken) ? UseKind.Many : UseKind.Single;
+                return HasRangeArgument(model, access.ArgumentList, cancellationToken)
+                    ? CollectionUseKind.Many
+                    : CollectionUseKind.Single;
             case ConditionalAccessExpressionSyntax conditional when conditional.Expression == expression:
                 return ClassifyFirstBinding(model, conditional.WhenNotNull, cancellationToken);
             case MemberAccessExpressionSyntax member when member.Expression == expression:
-                return ClassifyMember(model.GetSymbolInfo(member, cancellationToken).Symbol);
+                return CollectionMemberUse.Classify(model.GetSymbolInfo(member, cancellationToken).Symbol);
             case CommonForEachStatementSyntax loop when loop.Expression == expression:
             case FromClauseSyntax from when from.Expression == expression:
             case JoinClauseSyntax join when join.InExpression == expression:
             case SpreadElementSyntax:
-                return UseKind.Many;
+                return CollectionUseKind.Many;
             case ArgumentSyntax argument:
                 return ClassifyArgument(model, argument, declaredType, cancellationToken);
             default:
-                return UseKind.Neutral;
+                return CollectionUseKind.Neutral;
         }
     }
 
@@ -225,7 +221,7 @@ internal static class CollectionUsage
     }
 
     // items?.Count, items?["a"]처럼 ?. 바로 뒤의 첫 접근을 본다.
-    private static UseKind ClassifyFirstBinding(
+    private static CollectionUseKind ClassifyFirstBinding(
         SemanticModel model,
         ExpressionSyntax whenNotNull,
         CancellationToken cancellationToken)
@@ -236,15 +232,15 @@ internal static class CollectionUsage
             switch (node)
             {
                 case ElementBindingExpressionSyntax:
-                    return UseKind.Single;
+                    return CollectionUseKind.Single;
                 case MemberBindingExpressionSyntax binding:
-                    return ClassifyMember(model.GetSymbolInfo(binding, cancellationToken).Symbol);
+                    return CollectionMemberUse.Classify(model.GetSymbolInfo(binding, cancellationToken).Symbol);
             }
 
             node = InnerExpression(node);
         }
 
-        return UseKind.Neutral;
+        return CollectionUseKind.Neutral;
     }
 
     private static ExpressionSyntax? InnerExpression(ExpressionSyntax node)
@@ -260,84 +256,7 @@ internal static class CollectionUsage
         };
     }
 
-    private static UseKind ClassifyMember(ISymbol? member)
-    {
-        if (member is null || IsObjectMember(member))
-        {
-            return UseKind.Neutral;
-        }
-
-        if (s_keyLookupNames.Contains(member.Name, StringComparer.Ordinal))
-        {
-            return UseKind.Single;
-        }
-
-        if (member is IMethodSymbol { ReducedFrom: { } extension })
-        {
-            return IsSequenceType(extension.Parameters[0].Type) ? UseKind.Many : UseKind.Neutral;
-        }
-
-        if (s_sizeMemberNames.Contains(member.Name, StringComparer.Ordinal) ||
-            s_collectionOperationNames.Contains(member.Name, StringComparer.Ordinal) ||
-            IsCollectionInterfaceMember(member))
-        {
-            return UseKind.Many;
-        }
-
-        return UseKind.Single;
-    }
-
-    // object에서 온 멤버(ToString, Equals, GetHashCode). 재정의한 것도 처음 선언한 곳을 따라가 본다.
-    private static bool IsObjectMember(ISymbol member)
-    {
-        var declared = member;
-        while (OverriddenMember(declared) is { } overridden)
-        {
-            declared = overridden;
-        }
-
-        return declared.ContainingType?.SpecialType == SpecialType.System_Object;
-    }
-
-    private static ISymbol? OverriddenMember(ISymbol member)
-    {
-        return member switch
-        {
-            IMethodSymbol method => method.OverriddenMethod,
-            IPropertySymbol property => property.OverriddenProperty,
-            IEventSymbol eventSymbol => eventSymbol.OverriddenEvent,
-            _ => null,
-        };
-    }
-
-    // LINQ처럼 컬렉션 인터페이스나 배열을 받는 확장 메서드. 구체 타입이나 T를 받는 확장 메서드는 세지 않는다.
-    private static bool IsSequenceType(ITypeSymbol type)
-    {
-        return type is IArrayTypeSymbol ||
-            (type.TypeKind == TypeKind.Interface && SymbolFacts.IsCollection(type));
-    }
-
-    private static bool IsCollectionInterfaceMember(ISymbol member)
-    {
-        var containingType = member.ContainingType;
-        if (containingType is null)
-        {
-            return false;
-        }
-
-        if (containingType.TypeKind == TypeKind.Interface)
-        {
-            return SymbolFacts.IsCollection(containingType);
-        }
-
-        // 이름으로 본다. Dictionary.Keys·Values·Remove(key, out value)처럼 인터페이스를 명시적으로 구현하고
-        // 같은 이름의 공개 멤버를 따로 둔 타입도 같은 쓰임으로 센다.
-        return containingType.AllInterfaces
-            .Where(SymbolFacts.IsCollection)
-            .Any(interfaceType => !interfaceType.GetMembers(member.Name).IsEmpty);
-    }
-
-    private static UseKind ClassifyArgument(
+    private static CollectionUseKind ClassifyArgument(
         SemanticModel model,
         ArgumentSyntax argument,
         ITypeSymbol declaredType,
@@ -347,15 +266,15 @@ internal static class CollectionUsage
             operation.ArgumentKind == ArgumentKind.ParamArray ||
             operation.Parameter is not { RefKind: RefKind.None } parameter)
         {
-            return UseKind.Neutral;
+            return CollectionUseKind.Neutral;
         }
 
         var parameterType = parameter.Type;
         if (SymbolEqualityComparer.Default.Equals(parameterType, declaredType))
         {
-            return UseKind.Neutral;
+            return CollectionUseKind.Neutral;
         }
 
-        return SymbolFacts.IsCollection(parameterType) ? UseKind.Many : UseKind.Neutral;
+        return SymbolFacts.IsCollection(parameterType) ? CollectionUseKind.Many : CollectionUseKind.Neutral;
     }
 }
