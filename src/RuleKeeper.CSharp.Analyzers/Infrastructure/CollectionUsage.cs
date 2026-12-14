@@ -104,10 +104,26 @@ internal static class CollectionUsage
             SymbolEqualityComparer.Default.Equals(referenced.OriginalDefinition, symbol.OriginalDefinition);
     }
 
+    // 괄호·!·캐스트로 감싼 초기화식도 같은 초기화다. ??·조건 식은 두 쪽 중 센 쪽을 따른다.
     private static UseKind ClassifyInitializer(ExpressionSyntax? initializer)
     {
         switch (initializer)
         {
+            case ParenthesizedExpressionSyntax parenthesized:
+                return ClassifyInitializer(parenthesized.Expression);
+            case PostfixUnaryExpressionSyntax postfix
+                when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression):
+                return ClassifyInitializer(postfix.Operand);
+            case CastExpressionSyntax cast:
+                return ClassifyInitializer(cast.Expression);
+            case BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.AsExpression):
+                return ClassifyInitializer(binary.Left);
+            case BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.CoalesceExpression):
+                return Stronger(ClassifyInitializer(binary.Left), ClassifyInitializer(binary.Right));
+            case ConditionalExpressionSyntax conditional:
+                return Stronger(
+                    ClassifyInitializer(conditional.WhenTrue),
+                    ClassifyInitializer(conditional.WhenFalse));
             case BaseObjectCreationExpressionSyntax { Initializer: { } objectInitializer }:
                 return ClassifyObjectInitializer(objectInitializer);
             case CollectionExpressionSyntax collection:
@@ -119,6 +135,12 @@ internal static class CollectionUsage
             default:
                 return UseKind.Neutral;
         }
+    }
+
+    // Many > Single > Neutral.
+    private static UseKind Stronger(UseKind left, UseKind right)
+    {
+        return left > right ? left : right;
     }
 
     // { ["id"] = 1 }은 키로 하나씩 넣는 것이고, { 1, 2 }나 { { "a", 1 } }는 여러 개를 Add한다.
@@ -159,25 +181,33 @@ internal static class CollectionUsage
         }
     }
 
-    // this._items, (items), items! 를 하나의 참조로 본다.
+    // this._items, other._items, Owner.s_items, other?._items, (items), items!를 하나의 참조로 본다.
+    // 캐스트·as·??·조건 식은 값을 그대로 넘기므로 그 바깥 쓰임으로 판단한다.
     private static ExpressionSyntax OutermostReference(IdentifierNameSyntax reference)
     {
         ExpressionSyntax expression = reference;
-        while (true)
+        while (expression.Parent is ExpressionSyntax parent && IsSameValue(parent, expression))
         {
-            switch (expression.Parent)
-            {
-                case MemberAccessExpressionSyntax member when member.Name == expression &&
-                    member.Expression is ThisExpressionSyntax:
-                case ParenthesizedExpressionSyntax:
-                case PostfixUnaryExpressionSyntax postfix
-                    when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression):
-                    expression = (ExpressionSyntax)expression.Parent;
-                    break;
-                default:
-                    return expression;
-            }
+            expression = parent;
         }
+
+        return expression;
+    }
+
+    private static bool IsSameValue(ExpressionSyntax parent, ExpressionSyntax expression)
+    {
+        return parent switch
+        {
+            MemberAccessExpressionSyntax member => member.Name == expression,
+            MemberBindingExpressionSyntax binding => binding.Name == expression,
+            ConditionalAccessExpressionSyntax conditional => conditional.WhenNotNull == expression,
+            ParenthesizedExpressionSyntax or CastExpressionSyntax => true,
+            PostfixUnaryExpressionSyntax postfix => postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression),
+            BinaryExpressionSyntax binary => binary.IsKind(SyntaxKind.CoalesceExpression) ||
+                (binary.IsKind(SyntaxKind.AsExpression) && binary.Left == expression),
+            ConditionalExpressionSyntax conditional => conditional.Condition != expression,
+            _ => false,
+        };
     }
 
     private static bool HasRangeArgument(

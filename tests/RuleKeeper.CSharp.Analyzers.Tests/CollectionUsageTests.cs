@@ -232,4 +232,87 @@ public sealed class CollectionUsageTests
         var diagnostics = await RunAsync(ScopedVariablesSource);
         Assert.AreEqual(string.Empty, AnalyzerRunner.Describe(diagnostics));
     }
+
+    // this가 아닌 한정 참조(다른 인스턴스, 타입 이름)도 같은 private 멤버의 쓰임이다.
+    [TestMethod]
+    public async Task QualifiedMemberReferencesAreUsesAsync()
+    {
+        const string Source = """
+            using System.Collections.Generic;
+
+            public sealed class Registry
+            {
+                private static readonly Dictionary<string, System.Int32> s_entry = new();
+                private readonly Dictionary<string, System.Int32> _map = new();
+                private readonly Dictionary<string, System.Int32> _other = new();
+
+                public System.Int32 Read(Registry other, string key)
+                {
+                    var total = s_entry[key] + Registry.s_entry.Count + _map[key];
+                    foreach (var pair in other._map)
+                    {
+                        total += pair.Value;
+                    }
+
+                    return total + other._other[key];
+                }
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS003:5,RKCS003:6", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    // 캐스트, ??, 조건 식은 값을 그대로 넘기므로 그 바깥 쓰임으로 판단한다.
+    [TestMethod]
+    public async Task CastAndCoalesceKeepTheUseAsync()
+    {
+        const string Source = """
+            using System.Collections.Generic;
+
+            public static class Reader
+            {
+                public static System.Int32 Read(
+                    Dictionary<string, System.Int32> cast,
+                    Dictionary<string, System.Int32>? coalesced,
+                    Dictionary<string, System.Int32> picked,
+                    bool isFirst)
+                {
+                    var total = cast["a"] + coalesced!["a"] + picked["a"];
+                    foreach (var pair in (IEnumerable<KeyValuePair<string, System.Int32>>)cast)
+                    {
+                        total += pair.Value;
+                    }
+
+                    foreach (var pair in coalesced ?? new Dictionary<string, System.Int32>())
+                    {
+                        total += pair.Value;
+                    }
+
+                    return total + (isFirst ? picked : cast).Count;
+                }
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS003:6,RKCS003:7,RKCS003:8", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    // 괄호로 감싼 컬렉션 초기화도 여러 개를 넣는다.
+    [TestMethod]
+    public async Task ParenthesizedCollectionInitializerNeedsPluralAsync()
+    {
+        const string Source = """
+            using System.Collections.Generic;
+
+            public static class Reader
+            {
+                public static System.Int32 Read()
+                {
+                    var entry = (new Dictionary<string, System.Int32> { { "a", 1 } });
+                    return entry["a"];
+                }
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS003:7", AnalyzerRunner.Describe(diagnostics));
+    }
 }
