@@ -2,6 +2,7 @@ using RuleKeeper.Core.Checking;
 using RuleKeeper.Core.Configuration;
 using RuleKeeper.Core.Git;
 using RuleKeeper.Core.Hooks;
+using RuleKeeper.Cpp;
 using RuleKeeper.CSharp;
 
 namespace RuleKeeper.Cli;
@@ -45,7 +46,7 @@ public sealed class CliApplication
     // 언어 검사기 목록. 새 언어는 여기에 하나를 더한다.
     public static IReadOnlyList<ILanguageChecker> CreateCheckers()
     {
-        return [new CSharpChecker()];
+        return [new CSharpChecker(), new CppChecker()];
     }
 
     public async Task<Int32> RunAsync(

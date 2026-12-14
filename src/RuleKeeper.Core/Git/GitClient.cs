@@ -31,6 +31,22 @@ public static class GitClient
         return Directory.Exists(marker) || File.Exists(marker);
     }
 
+    // 이 폴더 아래에서 git이 아는 파일(추적 중 + 무시하지 않은 새 파일) 중 패턴에 맞는 것. 경로는 이 폴더 기준 '/'다.
+    public static async Task<IReadOnlyList<string>> ListFilesAsync(
+        string directory,
+        IReadOnlyList<string> patterns,
+        CancellationToken token)
+    {
+        string[] arguments = ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"];
+        var result = await RunAsync(directory, [.. arguments, .. patterns], token);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git ls-files가 실패했다: {result.Summarize(maxLines: 2)}");
+        }
+
+        return [.. result.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal)];
+    }
+
     public static async Task<string?> GetHeadAsync(string repoRoot, CancellationToken token)
     {
         var result = await RunAsync(repoRoot, ["rev-parse", "--verify", "--quiet", "HEAD"], token);

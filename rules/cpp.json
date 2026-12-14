@@ -1,0 +1,31 @@
+{
+  "severity": {
+    "RKCPP001": "error",
+    "RKCPP002": "warning",
+    "RKCPP003": "warning",
+    "RKCPP008": "warning",
+    "RKCPP009": "warning",
+    "RKCPP010": "warning",
+    "RKCPP011": "warning",
+    "RKCPP012": "warning",
+    "RKCPP013": "warning",
+    "RKCPP014": "error",
+    "RKCPP016": "warning",
+    "RKCPP017": "warning",
+    "RKCPP018": "warning",
+    "readability-identifier-naming": "error"
+  },
+  "defaultTidySeverity": "warning",
+  "functionLines": { "warning": 30, "error": 100 },
+  "typeLines": { "warning": 300, "error": 500 },
+  "fileLines": { "warning": 500, "error": 1000 },
+  "maxLineLength": 120,
+  "booleanPrefixes": ["is", "has", "can", "should", "needs"],
+  "booleanFunctionPrefixes": ["is", "has", "can", "should", "needs", "exists", "contains"],
+  "commentMarkers": ["NOLINT", "alias-ok:", "clang-format off", "clang-format on"],
+  "precompiledHeaders": ["pch.h", "stdafx.h"],
+  "testPaths": ["**/Tests/**", "**/tests/**", "**/test/**", "*Test.cpp", "*Tests.cpp", "*_test.cpp"],
+  "skipInTests": ["readability-magic-numbers"],
+  "integerExemptFunctions": ["main", "wmain", "WinMain", "wWinMain", "DllMain"],
+  "stlNames": ["begin", "end", "cbegin", "cend", "rbegin", "rend", "size", "empty", "data", "swap", "get"]
+}

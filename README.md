@@ -3,7 +3,7 @@
 rule-keeper는 코딩 에이전트(Claude Code)가 작업을 끝내기 직전에 코딩 컨벤션을 검사하는 도구다.
 Stop 훅으로 불리고, 새로 생긴 위반이 있으면 작업을 끝내지 못하게 막고 위반 목록을 에이전트에게 돌려준다. 에이전트는 그 목록을 보고 코드를 고친다.
 
-- 검사기는 언어마다 하나씩 붙는다. 지금은 C# 검사기가 있다.
+- 검사기는 언어마다 하나씩 붙는다. 지금은 C# 검사기와 C++ 검사기가 있다.
 - 검사는 opt-in이다. 저장소 최상위에 `rule-keeper.json`이 있을 때만 검사한다.
 - 기존 위반은 `rule-keeper-baseline.json`에 적어 두고, 새로 생긴 위반에만 막는다.
 - 막는 기준은 warning 이상이다. info(suggestion)는 보고서에만 적는다.
@@ -16,17 +16,24 @@ rule-keeper (명령 하나)
  ├─ RuleKeeper.Core               대상 저장소 찾기, 바뀐 파일, 설정, baseline, 보고서, 종료 코드, Stop 훅
  ├─ RuleKeeper.CSharp             C# 검사기: 대상을 한 번 빌드하며 분석기와 .NET 내장 검사를 붙인다
  ├─ RuleKeeper.CSharp.Analyzers   Roslyn 분석기(규칙 RKCS###)
+ ├─ RuleKeeper.Cpp                C++ 검사기: clang-tidy + libclang 자작 규칙(RKCPP###) + 텍스트 규칙
  └─ RuleKeeper.Cli                rule-keeper 명령
 rules/csharp.globalconfig         C# 규칙 기본값(한 벌만 둔다)
-samples/SampleApp                 규칙을 지킨 코드와 어긴 코드 예제
+rules/cpp.clang-tidy, cpp.json    C++ 규칙 기본값(clang-tidy 설정, 자작 규칙 설정)
+samples/SampleApp                 C# 규칙을 지킨 코드와 어긴 코드 예제
+samples/CppSample                 C++ 규칙 예제(줄마다 기대하는 위반을 표시했다)
 ```
 
 C# 검사기는 대상 프로젝트 파일을 고치지 않는다. 검사 빌드 한 번에만 분석기, 규칙 설정, 결과 기록 target을 붙이고, 빌드 결과(SARIF)를 읽어 위반을 모은다.
 진단이 0개라는 것만으로 통과라고 하지 않는다. 프로젝트마다 분석기가 실제로 돌았는지 확인하고, 돌지 않은 프로젝트가 있으면 실행하지 못한 것(종료 코드 2)으로 본다.
 
+C++ 검사기는 `compile_commands.json`(없으면 vcxproj를 MSBuild로 평가해 만든다)의 컴파일 단위마다 clang-tidy와 libclang을 동시에 돌리고, 파일마다 텍스트 규칙을 본다.
+대상 저장소의 `.clang-tidy`는 읽지 않고 rule-keeper의 설정 파일을 넘긴다. 컴파일 오류가 있으면 실행하지 못한 것(종료 코드 2)으로 본다.
+LLVM(clang-tidy, libclang)이 필요하다. 자세한 것은 [docs/rules-cpp.md](docs/rules-cpp.md)에 적었다.
+
 ## 빌드
 
-.NET 10 SDK가 필요하다.
+.NET 10 SDK가 필요하다. C++ 검사기 테스트는 LLVM(clang-tidy, libclang)이 없으면 건너뛴다.
 
 ```powershell
 dotnet build RuleKeeper.slnx
@@ -46,7 +53,7 @@ powershell -File tools/publish.ps1
 | `rule-keeper check [--repo <경로>] [--changed-only]` | 검사한다. `--changed-only`면 git에서 바뀐 파일의 위반만 막는다 |
 | `rule-keeper baseline [--repo <경로>]` | 지금 있는 warning 이상 위반을 `rule-keeper-baseline.json`에 적는다 |
 | `rule-keeper hook` | Claude Code Stop 훅. stdin으로 훅 JSON을 받고 stdout으로 답 JSON을 쓴다 |
-| `rule-keeper doctor [--repo <경로>]` | 설치 파일, git, dotnet SDK, 대상 설정을 확인한다 |
+| `rule-keeper doctor [--repo <경로>]` | 설치 파일, git, dotnet SDK, LLVM, 대상 설정을 확인한다 |
 | `rule-keeper version` | 버전을 쓴다 |
 
 `--repo`가 없으면 지금 폴더에서 위로 올라가며 `rule-keeper.json`이 있는 첫 폴더를 쓴다.
@@ -109,24 +116,37 @@ powershell -File tools/publish.ps1
     "targets": ["Server/Server.slnx", "Tools/Bot/Bot.csproj"],
     "configuration": "Debug",
     "formatCheck": false
+  },
+  "cpp": {
+    "vcxproj": ["Server/**/*.vcxproj"],
+    "configuration": "Release"
   }
 }
 ```
 
 | 키 | 기본값 | 뜻 |
 |---|---|---|
-| `languages` | 언어 구역이 있는 언어 | 켤 언어 목록(`["csharp"]`) |
+| `languages` | 언어 구역이 있는 언어 | 켤 언어 목록(`["csharp", "cpp"]`) |
 | `exclude` | `[]` | 보고하지 않을 경로 패턴. `**`, `*`, `?`를 쓴다. `/`가 없는 패턴은 어느 폴더에서나 맞는다 |
 | `timeoutSeconds` | 600 | 검사 한 번의 시간 상한(1-86400) |
 | `csharp` | - | C# 검사기 설정. 이 구역이 있으면 C# 검사를 켠다 |
 | `csharp.targets` | 최상위의 `.sln`/`.slnx` 하나, 없으면 `.csproj` 하나 | 검사 빌드할 솔루션이나 프로젝트 |
 | `csharp.configuration` | `Debug` | 검사 빌드의 구성 |
 | `csharp.formatCheck` | `false` | `true`면 `dotnet format whitespace`로 공백 서식도 확인한다(규칙 ID `WHITESPACE`) |
+| `cpp` | - | C++ 검사기 설정. 이 구역이 있으면 C++ 검사를 켠다 |
+| `cpp.compileCommands` | 최상위·`build/` 등에서 찾는다 | `compile_commands.json` 파일이나 그 파일이 든 폴더 |
+| `cpp.vcxproj` | - | `compileCommands` 대신 MSBuild로 평가할 vcxproj 패턴 |
+| `cpp.configuration`, `cpp.platform` | `Debug`, `x64` | vcxproj 평가 구성과 플랫폼 |
+| `cpp.llvmPath` | 찾는다 | `clang-tidy`와 `libclang`이 든 폴더 |
+| `cpp.jobs` | 논리 코어 수 | 동시에 돌릴 clang-tidy 수 |
+| `cpp.clangTidy` | - | clang-tidy 검사 더하기·끄기(`checks`)와 옵션(`options`) |
+| `cpp.rules` | - | `rules/cpp.json`과 같은 모양으로 그 프로젝트만 다른 값 |
 
 모르는 키가 있으면 설정 오류(종료 코드 2)로 본다. 언어는 최상위에 언어 이름의 구역을 하나 더해서 늘린다.
 
-생성 코드(`**/obj/**`, `**/bin/**`, `*.g.cs`, `*.designer.cs` 등)는 언제나 보고하지 않는다.
+생성 코드(`**/obj/**`, `**/bin/**`, `*.g.cs`, `*.designer.cs`, `**/Gen/**`, `*.pb.h` 등)와 외부 코드(`**/vcpkg_installed/**`, 시스템 헤더)는 언제나 보고하지 않는다.
 바뀐 파일만 볼 때는 바뀐 파일이 든 폴더의 대상만 검사 빌드한다. 바뀐 파일 중 하나라도 어느 대상 폴더에도 들지 않으면 모든 대상을 빌드한다.
+C++은 바뀐 파일만 읽는다. 바뀐 헤더는 가까운 소스의 컴파일 명령을 빌려 따로 읽는다([헤더를 읽는 방법](docs/rules-cpp.md#헤더를-읽는-방법)).
 
 ## baseline
 
@@ -167,9 +187,38 @@ C# 규칙은 [docs/rules-csharp.md](docs/rules-csharp.md)에 자세히 적었다
 
 규칙 기본값은 `rules/csharp.globalconfig`에만 있다. 대상 프로젝트의 `.editorconfig`에 같은 키를 적으면 프로젝트 값이 이긴다.
 
+C++ 규칙은 [docs/rules-cpp.md](docs/rules-cpp.md)에 자세히 적었다. clang-tidy 검사는 검사 이름을 규칙 ID로 그대로 보고한다.
+
+| ID | 규칙 | 기본 심각도 |
+|---|---|---|
+| RKCPP001 | `class`의 public 데이터 멤버 금지(struct는 예외) | error |
+| RKCPP002 | bool 이름은 is/has/can/should/needs로 시작 | warning |
+| RKCPP003 | 컬렉션 이름은 복수형 | warning |
+| RKCPP006 | 함수 길이 30줄 초과 warning, 100줄 초과 error | |
+| RKCPP007 | 타입 길이 300줄 초과 warning, 500줄 초과 error | |
+| RKCPP008 | `class`의 첫 구역에도 접근 한정자(`private:`) | warning |
+| RKCPP009 | 코드 줄 끝 주석 금지(`NOLINT`, `alias-ok:` 등 도구 표시는 예외) | warning |
+| RKCPP010 | 연속된 빈 줄 금지 | warning |
+| RKCPP011 | `int`→`int32_t`, `long long`→`int64_t`, `unsigned`→`uint32_t` 등 | warning |
+| RKCPP012 | 줄 길이 120자 초과 | warning |
+| RKCPP013 | 인터페이스 `I...`, 추상 클래스 `...Base` | warning |
+| RKCPP014 | 변수 접두사: 전역 `g_`, 파일 안 `s_`, thread_local `t_` | error |
+| RKCPP015 | 소스 파일 길이 500줄 초과 warning, 1000줄 초과 error | |
+| RKCPP016 | `std::shared_ptr<X>` 대신 `X::SPtr` 같은 별칭 | warning |
+| RKCPP017 | 헤더에 `#pragma once` | warning |
+| RKCPP018 | 헤더에 `using namespace` 금지 | warning |
+| readability-identifier-naming | 이름 모양(멤버 `_camel`, static `s_camel`, 상수 `kPascal`, enum `EPascal` 등) | error |
+| readability-magic-numbers | 매직 넘버 금지(테스트 파일은 뺀다) | warning |
+| cppcoreguidelines-use-enum-class | `enum class`만 | warning |
+| readability-make-member-function-const, misc-const-correctness | 멤버 함수와 지역 변수 `const` | warning |
+| modernize-use-auto | 타입이 드러날 때만 `auto` | warning |
+| modernize-use-nodiscard, google-explicit-constructor, modernize-use-override | `[[nodiscard]]`, `explicit`, `override`/`final` | warning |
+
+C++ 규칙 기본값은 `rules/cpp.clang-tidy`와 `rules/cpp.json`에만 있다. 대상 프로젝트는 `rule-keeper.json`의 `cpp.clangTidy`, `cpp.rules`에 다른 값만 적는다.
+
 ## 자기 검사
 
-rule-keeper 자신의 C# 코드도 같은 규칙을 지킨다. 저장소 최상위의 `rule-keeper.json`이 자기 솔루션을 대상으로 하고, `samples/`는 뺀다.
+rule-keeper 자신의 C# 코드도 같은 규칙을 지킨다. 저장소 최상위의 `rule-keeper.json`이 자기 솔루션을 대상으로 하고, `samples/`는 뺀다(C++ 예제는 테스트가 따로 검사한다).
 
 ```powershell
 dotnet run --project src/RuleKeeper.Cli -- check --repo .

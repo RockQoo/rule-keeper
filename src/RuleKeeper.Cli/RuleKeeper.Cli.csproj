@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\RuleKeeper.Core\RuleKeeper.Core.csproj" />
     <ProjectReference Include="..\RuleKeeper.CSharp\RuleKeeper.CSharp.csproj" />
+    <ProjectReference Include="..\RuleKeeper.Cpp\RuleKeeper.Cpp.csproj" />
   </ItemGroup>
 
   <ItemGroup>

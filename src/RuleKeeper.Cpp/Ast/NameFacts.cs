@@ -1,0 +1,59 @@
+namespace RuleKeeper.Cpp.Ast;
+
+// 이름 모양 도우미. 접두사(_, s_, t_, g_, k)를 떼고 "낱말로 시작하는가", "복수형인가"를 본다.
+internal static class NameFacts
+{
+    private static readonly string[] s_variablePrefixes = ["s_", "t_", "g_", "_"];
+
+    private static readonly string[] s_irregularPluralSuffixes =
+        ["children", "criteria", "data", "indices", "matrices", "men", "people", "women"];
+
+    // "_isReady" → "isReady", "s_hasItems" → "hasItems", "kIsEnabled" → "IsEnabled".
+    public static string StripPrefix(string name)
+    {
+        foreach (var prefix in s_variablePrefixes)
+        {
+            if (name.StartsWith(prefix, StringComparison.Ordinal) && name.Length > prefix.Length)
+            {
+                return name[prefix.Length..];
+            }
+        }
+
+        var isConstant = name.Length > 1 && name[0] == 'k' && char.IsAsciiLetterUpper(name[1]);
+        return isConstant ? name[1..] : name;
+    }
+
+    // prefixes는 소문자로 적는다. "isReady"·"IsReady"·"is"는 "is"로 시작하지만 "island"는 아니다.
+    public static bool HasWordPrefix(string name, IReadOnlyList<string> prefixes)
+    {
+        return prefixes.Any(prefix => IsWordStart(name, prefix));
+    }
+
+    public static bool IsPlural(string name)
+    {
+        return name.EndsWith('s') ||
+            name.EndsWith('S') ||
+            s_irregularPluralSuffixes.Any(suffix => name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool IsInterfaceName(string name)
+    {
+        return name.Length > 1 && name[0] == 'I' && char.IsAsciiLetterUpper(name[1]);
+    }
+
+    private static bool IsWordStart(string name, string prefix)
+    {
+        if (name.Length < prefix.Length || !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (name.Length == prefix.Length)
+        {
+            return true;
+        }
+
+        var next = name[prefix.Length];
+        return char.IsAsciiLetterUpper(next) || char.IsAsciiDigit(next) || next == '_';
+    }
+}

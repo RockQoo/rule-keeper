@@ -142,6 +142,7 @@ public sealed class CheckEngine
             ToolRoot = _toolRoot,
             Section = config.GetSection(checker.Language),
             ChangedFiles = changedFiles,
+            Excludes = [.. config.Excludes, .. checker.DefaultExcludes],
             Deadline = DateTimeOffset.Now + config.Timeout,
             Log = options.Log,
         };

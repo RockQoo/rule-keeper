@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>RuleKeeper.Cpp</RootNamespace>
+    <!-- libclang의 C API(clang_visitChildren 등)에 콜백을 넘길 때만 쓴다. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RuleKeeper.Core\RuleKeeper.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- libclang C API 바인딩만 쓴다. 네이티브 libclang은 설치된 LLVM(또는 Visual Studio)의 것을 불러 쓴다. -->
+    <PackageReference Include="ClangSharp.Interop" Version="23.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\rules\cpp.clang-tidy"
+          Link="rules\cpp.clang-tidy"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\rules\cpp.json"
+          Link="rules\cpp.json"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RuleKeeper.Tests" />
+  </ItemGroup>
+</Project>
