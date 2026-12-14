@@ -20,14 +20,22 @@ internal sealed record CompileCommand(string Directory, string File, IReadOnlyLi
 
     public CompileCommand WithFile(string file)
     {
-        var replacedArguments = Arguments.Select(argument => IsSameFile(argument) ? file : argument).ToList();
+        var replacedArguments = Arguments
+            .Select((argument, index) => IsSourceArgument(index) ? file : argument)
+            .ToList();
         return new CompileCommand(Directory, file, replacedArguments);
     }
 
     // 원본 파일을 뺀 인자(컴파일러 이름 포함). libclang은 파일을 따로 받는다.
     public IReadOnlyList<string> GetArgumentsWithoutFile()
     {
-        return [.. Arguments.Where(argument => !IsSameFile(argument))];
+        return [.. Arguments.Where((_, index) => !IsSourceArgument(index))];
+    }
+
+    // 원본 파일을 가리키는 인자인가. 강제 include 값(-include x)은 같은 파일을 가리켜도 원본이 아니다.
+    private bool IsSourceArgument(Int32 index)
+    {
+        return !ArgumentNormalizer.IsForcedIncludeValue(Arguments, index) && IsSameFile(Arguments[index]);
     }
 
     private bool IsSameFile(string argument)

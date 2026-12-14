@@ -32,29 +32,24 @@ public sealed class CollectionNameAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(AnalyzeVariable, SyntaxKind.VariableDeclarator);
+        context.RegisterSyntaxNodeAction(AnalyzeVariable, VariableDeclarations.Kinds);
         context.RegisterSyntaxNodeAction(AnalyzeParameter, SyntaxKind.Parameter);
         context.RegisterSyntaxNodeAction(AnalyzeProperty, SyntaxKind.PropertyDeclaration);
     }
 
     private static void AnalyzeVariable(SyntaxNodeAnalysisContext context)
     {
-        var declaration = (VariableDeclaratorSyntax)context.Node;
-        var symbol = context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken);
-        var type = symbol switch
-        {
-            IFieldSymbol field => field.Type,
-            ILocalSymbol local => local.Type,
-            _ => null,
-        };
-        if (symbol is null || !SymbolFacts.IsCollection(type))
+        var variable = VariableDeclarations.Read(context);
+        if (variable is not { } declared || !SymbolFacts.IsCollection(declared.Type))
         {
             return;
         }
 
+        var symbol = declared.Symbol;
+
         var candidateName = symbol is IFieldSymbol ? SymbolFacts.StripFieldPrefix(symbol.Name) : symbol.Name;
         var kind = symbol.Kind.ToString().ToLowerInvariant();
-        ReportIfSingular(context, declaration.Identifier.GetLocation(), candidateName, symbol.Name, kind);
+        ReportIfSingular(context, declared.Identifier.GetLocation(), candidateName, symbol.Name, kind);
     }
 
     private static void AnalyzeParameter(SyntaxNodeAnalysisContext context)

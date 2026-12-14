@@ -62,6 +62,14 @@ public sealed class ConfigTests
         Assert.ThrowsExactly<ConfigException>(() => ParseCSharp("""{ "unknown": 1 }"""));
     }
 
+    [TestMethod]
+    public void TimeoutWithWrongTypeIsConfigError()
+    {
+        Assert.ThrowsExactly<ConfigException>(() => Parse("""{ "timeoutSeconds": "600" }"""));
+        Assert.ThrowsExactly<ConfigException>(() => Parse("""{ "timeoutSeconds": null }"""));
+        Assert.ThrowsExactly<ConfigException>(() => Parse("""{ "timeoutSeconds": 1.5 }"""));
+    }
+
     private static CSharpOptions ParseCSharp(string json)
     {
         using var document = JsonDocument.Parse(json);

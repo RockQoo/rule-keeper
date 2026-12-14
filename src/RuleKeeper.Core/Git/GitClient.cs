@@ -81,7 +81,7 @@ public static class GitClient
         var result = await RunAsync(repoRoot, arguments, token);
         if (result.ExitCode != 0)
         {
-            return [];
+            throw new InvalidOperationException($"git diff가 실패했다: {result.Summarize(maxLines: 2)}");
         }
 
         return [.. result.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
@@ -91,6 +91,13 @@ public static class GitClient
     {
         var result = await RunAsync(repoRoot, ["merge-base", "--is-ancestor", commit, "HEAD"], token);
         return result.ExitCode == 0;
+    }
+
+    // 두 커밋의 공통 조상. amend·rebase로 예전 커밋이 HEAD의 조상이 아니게 됐을 때 바뀐 커밋의 시작점으로 쓴다.
+    public static async Task<string?> GetMergeBaseAsync(string repoRoot, string commit, CancellationToken token)
+    {
+        var result = await RunAsync(repoRoot, ["merge-base", commit, "HEAD"], token);
+        return result.ExitCode == 0 ? result.Output.Trim() : null;
     }
 
     // 원격 추적 가지가 있으면 그것과 HEAD의 공통 조상(아직 push하지 않은 커밋의 시작점).

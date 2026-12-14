@@ -55,6 +55,13 @@ public static class ChangeDetector
             return checkedHead == head ? null : checkedHead;
         }
 
+        // amend·rebase 뒤: 예전에 확인한 커밋과 지금 HEAD가 갈라진 곳부터 본다.
+        var mergeBase = checkedHead is null ? null : await GitClient.GetMergeBaseAsync(repoRoot, checkedHead, token);
+        if (mergeBase is not null)
+        {
+            return mergeBase == head ? null : mergeBase;
+        }
+
         var upstreamBase = await GitClient.GetUpstreamBaseAsync(repoRoot, token);
         return upstreamBase == head ? null : upstreamBase;
     }

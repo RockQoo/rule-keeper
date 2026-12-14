@@ -16,7 +16,6 @@ internal sealed class CppCheckRun
 {
     private const string WorkFolderName = "cpp";
     private const string WorkConfigFileName = "clang-tidy.yaml";
-    private static readonly string[] s_headerPatterns = ["*.h", "*.hh", "*.hpp", "*.hxx"];
 
     private readonly CheckerRequest _request;
     private readonly CppOptions _options;
@@ -91,7 +90,7 @@ internal sealed class CppCheckRun
     {
         try
         {
-            return await GitClient.ListFilesAsync(_request.RepoRoot, s_headerPatterns, token);
+            return await GitClient.ListFilesAsync(_request.RepoRoot, CheckPlanner.HeaderPatterns, token);
         }
         catch (InvalidOperationException exception)
         {

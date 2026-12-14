@@ -51,6 +51,37 @@ public sealed class NamingRuleTests
     }
 
     [TestMethod]
+    public async Task BooleanAndCollectionLocalsFromForeachAndPatternsAsync()
+    {
+        const string Source = """
+            using System.Collections.Generic;
+
+            public static class Flags
+            {
+                public static System.Int32 Count(List<bool> states, object value, Dictionary<string, string[]> groups)
+                {
+                    var total = 0;
+                    foreach (bool ready in states)
+                    {
+                        total += ready ? 1 : 0;
+                    }
+
+                    if (value is bool open && open && groups.TryGetValue("a", out var name))
+                    {
+                        total += name.Length;
+                    }
+
+                    return total;
+                }
+            }
+            """;
+        var booleanDiagnostics = await AnalyzerRunner.RunAsync(new BooleanNameAnalyzer(), Source);
+        Assert.AreEqual("RKCS002:8,RKCS002:13", AnalyzerRunner.Describe(booleanDiagnostics));
+        var collectionDiagnostics = await AnalyzerRunner.RunAsync(new CollectionNameAnalyzer(), Source);
+        Assert.AreEqual("RKCS003:13", AnalyzerRunner.Describe(collectionDiagnostics));
+    }
+
+    [TestMethod]
     public async Task TypeAndAsyncNamingPatternsAsync()
     {
         const string Source = """

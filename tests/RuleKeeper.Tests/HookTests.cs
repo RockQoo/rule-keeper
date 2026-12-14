@@ -6,7 +6,7 @@ using RuleKeeper.Core.Hooks;
 namespace RuleKeeper.Tests;
 
 [TestClass]
-public sealed class HookTests
+public sealed partial class HookTests
 {
     private const string Config = """{ "fake": {} }""";
 
@@ -106,14 +106,19 @@ public sealed class HookTests
     }
 
     [TestMethod]
-    public async Task NewSessionResetsBlockCountAsync()
+    public async Task BlockCountIsKeptPerSessionAsync()
     {
         using var repo = CreateRepoWithBadChange();
         var checker = new FakeChecker();
         await RunHookAsync(checker, repo, Input("s1", false));
         await RunHookAsync(checker, repo, Input("s1", true));
         await RunHookAsync(checker, repo, Input("s2", true));
-        Assert.AreEqual(1, HookState.Load(repo.Root).ConsecutiveBlocks);
+        var state = HookState.Load(repo.Root);
+        Assert.AreEqual(1, state.GetBlocks("s2"));
+        Assert.AreEqual(2, state.GetBlocks("s1"));
+
+        await RunHookAsync(checker, repo, Input("s1", false));
+        Assert.AreEqual(1, HookState.Load(repo.Root).GetBlocks("s1"));
     }
 
     [TestMethod]

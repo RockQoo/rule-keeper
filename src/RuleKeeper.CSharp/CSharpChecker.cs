@@ -18,6 +18,11 @@ public sealed class CSharpChecker : ILanguageChecker
     public IReadOnlyList<string> DefaultExcludes { get; } =
         ["**/obj/**", "**/bin/**", "*.g.cs", "*.g.i.cs", "*.designer.cs", "*.generated.cs"];
 
+    public IReadOnlyList<string> InputFilePatterns { get; } =
+    [
+        "*.editorconfig", "*.globalconfig", "*.csproj", "*.props", "*.targets", "*.sln", "*.slnx", "*global.json",
+    ];
+
     public async Task<CheckerResult> CheckAsync(CheckerRequest request, CancellationToken cancellationToken)
     {
         CSharpOptions options;

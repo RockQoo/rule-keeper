@@ -85,6 +85,62 @@ public sealed partial class CppEndToEndTests
         StringAssert.Contains(output, "broken.cpp");
     }
 
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task SlowUnitStopsAtTimeoutAsync()
+    {
+        await SkipWithoutLlvmAsync();
+        using var repo = TempRepo.Create();
+        const string SlowConfig = """{ "timeoutSeconds": 2, "cpp": { "compileCommands": "compile_commands.json" } }""";
+        repo.Write("rule-keeper.json", SlowConfig);
+        repo.Write("slow.cpp",
+            "constexpr long long Fib(long long n)\n{\n    return n < 2 ? n : Fib(n - 1) + Fib(n - 2);\n}\n\n" +
+            "static_assert(Fib(35) > 0);\n");
+        var file = Path.Combine(repo.Root, "slow.cpp");
+        string[] arguments = ["clang++", "-std=c++20", "-fconstexpr-steps=2147483647", "-c", file];
+        WriteEntries(repo.Root, [new { directory = repo.Root, file, arguments }]);
+        repo.Commit("slow");
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var (exitCode, output) = await RunCliAsync("check", "--repo", repo.Root);
+        Assert.AreEqual(ExitCodes.Failed, exitCode, output);
+        Assert.IsLessThan(TimeSpan.FromSeconds(15), stopwatch.Elapsed, output);
+    }
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task RelativeForcedIncludeFollowsCommandDirectoryAsync()
+    {
+        await SkipWithoutLlvmAsync();
+        using var repo = TempRepo.Create();
+        repo.Write("rule-keeper.json", SampleConfig);
+        repo.Write("config/settings.h", "#pragma once\n\n#define SETTINGS_VALUE 1\n");
+        repo.Write("src/game/use.cpp", "static_assert(SETTINGS_VALUE == 1);\n");
+        var directory = Path.Combine(repo.Root, "build");
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(repo.Root, "src", "game", "use.cpp");
+        string[] arguments = ["clang++", "-std=c++20", "-include", "../config/settings.h", "-c", file];
+        WriteEntries(repo.Root, [new { directory, file, arguments }]);
+        repo.Commit("forced include");
+        var (exitCode, output) = await RunCliAsync("check", "--repo", repo.Root);
+        Assert.AreNotEqual(ExitCodes.Failed, exitCode, output);
+    }
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task StandaloneHeaderOfEveryExtensionIsCheckedAsync()
+    {
+        await SkipWithoutLlvmAsync();
+        using var repo = TempRepo.Create();
+        repo.Write("rule-keeper.json", SampleConfig);
+        repo.Write("src/main.cpp", "int main()\n{\n    return 0;\n}\n");
+        repo.Write("src/alone.h++", "#pragma once\n\nclass Alone\n{\n    long _value = 0;\n};\n");
+        WriteCompileCommands(repo.Root, ["src/main.cpp"], includeFolder: null);
+        repo.Commit("alone");
+        var (_, output) = await RunCliAsync("check", "--repo", repo.Root);
+        var violations = ReadReport(repo.Root).Violations;
+        Assert.IsTrue(violations.Any(violation => violation.Path == "src/alone.h++"), output);
+    }
+
     private static IEnumerable<string> CompareFile(
         string path,
         string[] lines,
@@ -164,6 +220,11 @@ public sealed partial class CppEndToEndTests
             string[] arguments = ["clang++", "-std=c++20", .. includes, "-c", file];
             return new { directory = root, file, arguments };
         });
+        File.WriteAllText(Path.Combine(root, "compile_commands.json"), JsonSerializer.Serialize(entries));
+    }
+
+    private static void WriteEntries(string root, IEnumerable<object> entries)
+    {
         File.WriteAllText(Path.Combine(root, "compile_commands.json"), JsonSerializer.Serialize(entries));
     }
 

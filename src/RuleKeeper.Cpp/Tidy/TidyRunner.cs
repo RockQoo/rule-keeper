@@ -89,7 +89,7 @@ internal sealed class TidyRunner
         return builder.ToString();
     }
 
-    private void Collect(CompileCommand unit, ProcessResult result)
+    internal void Collect(CompileCommand unit, ProcessResult result)
     {
         var relativeUnit = _scope.ToRelative(unit.File) ?? unit.File;
         if (result.IsTimedOut || !result.IsStarted)
@@ -98,14 +98,25 @@ internal sealed class TidyRunner
             return;
         }
 
-        foreach (var toolError in TidyOutputParser.FindToolErrors(result.Error))
+        var toolErrors = TidyOutputParser.FindToolErrors(result.Error);
+        foreach (var toolError in toolErrors)
         {
             _collector.AddFailure($"clang-tidy 오류({relativeUnit}): {toolError}");
         }
 
-        foreach (var diagnostic in TidyOutputParser.ParseDiagnostics(result.Output))
+        var diagnostics = TidyOutputParser.ParseDiagnostics(result.Output);
+        foreach (var diagnostic in diagnostics)
         {
             AddDiagnostic(diagnostic);
+        }
+
+        // 컴파일 오류가 있으면 clang-tidy는 0이 아닌 값으로 끝난다(파싱 오류로 이미 모였다). 그런 표시 없이 0이 아니면
+        // 충돌 같은 비정상 종료라서 결과를 믿을 수 없다.
+        var isExplained = toolErrors.Count > 0 || diagnostics.Any(diagnostic => diagnostic.IsParseError);
+        if (result.ExitCode != 0 && !isExplained)
+        {
+            _collector.AddFailure(
+                $"clang-tidy가 비정상 종료했다({relativeUnit}, 종료 코드 {result.ExitCode}): {result.Summarize(maxLines: 2)}");
         }
     }
 

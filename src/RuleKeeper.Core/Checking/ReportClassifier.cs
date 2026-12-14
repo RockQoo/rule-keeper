@@ -4,6 +4,8 @@ using RuleKeeper.Core.Reporting;
 namespace RuleKeeper.Core.Checking;
 
 // 위반마다 새 위반인지(baseline), 바뀐 파일인지, 막는지(warning 이상)를 정하고 종료 코드를 매긴다.
+// 끝까지 돌지 못한 검사기의 위반과, core가 실패했을 때(baseline을 읽지 못함 등)의 위반은 막지 않는다.
+// 결과를 믿을 수 없거나 에이전트가 고칠 수 없는 문제이기 때문이다(보고서에는 남는다).
 public static class ReportClassifier
 {
     public static void Classify(
@@ -15,22 +17,49 @@ public static class ReportClassifier
         var uniqueViolations = violations.DistinctBy(Key).ToList();
         var reader = new SourceLineReader(options.RepoRoot);
         var newMarks = BaselineMatcher.FindNew(uniqueViolations, baseline, reader);
+        var changedFiles = CreateChangedFileSet(options.ChangedFiles);
+        var blockableLanguages = GetBlockableLanguages(report);
         for (var index = 0; index < uniqueViolations.Count; index++)
         {
-            report.Violations.Add(ToReported(uniqueViolations[index], newMarks[index], options.ChangedFiles));
+            var violation = uniqueViolations[index];
+            var canBlock = blockableLanguages.Contains(violation.Language);
+            report.Violations.Add(ToReported(violation, newMarks[index], changedFiles, canBlock));
         }
 
         report.Violations.Sort(CompareForReport);
         var existingCount = newMarks.Count(isNew => !isNew);
-        var state = baseline is null ? "notUsed" : "used";
+        var state = GetBaselineState(baseline, options);
         report.Baseline = new BaselineSummary(state, uniqueViolations.Count - existingCount, existingCount);
         SetExitCode(report);
     }
 
-    private static ReportedViolation ToReported(Violation violation, bool isNew, IReadOnlySet<string>? changedFiles)
+    // Windows는 파일 이름의 대소문자를 가리지 않는다. 검사기가 준 경로와 git 경로의 글자 모양이 달라도 같은 파일이다.
+    private static HashSet<string>? CreateChangedFileSet(IReadOnlySet<string>? changedFiles)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        return changedFiles is null ? null : new HashSet<string>(changedFiles, comparer);
+    }
+
+    private static HashSet<string> GetBlockableLanguages(CheckReport report)
+    {
+        if (report.Failures.Count > 0)
+        {
+            return [];
+        }
+
+        return [.. report.Languages
+            .Where(language => language.IsCompleted && language.Failures.Count == 0)
+            .Select(language => language.Language)];
+    }
+
+    private static ReportedViolation ToReported(
+        Violation violation,
+        bool isNew,
+        HashSet<string>? changedFiles,
+        bool canBlock)
     {
         var isInChangedFile = changedFiles is null || changedFiles.Contains(violation.Path);
-        var isBlocking = isNew && isInChangedFile && violation.Severity >= Severity.Warning;
+        var isBlocking = canBlock && isNew && isInChangedFile && violation.Severity >= Severity.Warning;
         return new ReportedViolation(
             violation.RuleId,
             violation.Severity,
@@ -43,6 +72,18 @@ public static class ReportClassifier
             isNew,
             isInChangedFile,
             isBlocking);
+    }
+
+    // 파일이 있는데 읽지 못했으면 "failed"다. 이때 위반은 모두 새 위반으로 보이지만 core 실패라 막지 않는다.
+    private static string GetBaselineState(BaselineFile? baseline, CheckOptions options)
+    {
+        if (baseline is not null)
+        {
+            return "used";
+        }
+
+        var isBroken = !options.IsBaselineIgnored && File.Exists(BaselineFile.GetPath(options.RepoRoot));
+        return isBroken ? "failed" : "notUsed";
     }
 
     private static void SetExitCode(CheckReport report)

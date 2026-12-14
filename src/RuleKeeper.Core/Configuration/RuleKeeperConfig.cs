@@ -162,7 +162,8 @@ public sealed class RuleKeeperConfig
             return DefaultTimeoutSeconds;
         }
 
-        if (!value.TryGetInt32(out var seconds) || seconds < 1 || seconds > MaxTimeoutSeconds)
+        if (value.ValueKind != JsonValueKind.Number ||
+            !value.TryGetInt32(out var seconds) || seconds < 1 || seconds > MaxTimeoutSeconds)
         {
             throw new ConfigException($"{FileName}의 '{TimeoutKey}'는 1~{MaxTimeoutSeconds} 정수여야 한다");
         }

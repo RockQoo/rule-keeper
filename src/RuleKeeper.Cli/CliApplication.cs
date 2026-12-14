@@ -21,6 +21,9 @@ public sealed class CliApplication
           rule-keeper version                                  버전
         """;
 
+    // check·baseline이 같은 저장소의 다른 검사가 끝나기를 기다리는 시간.
+    internal static readonly TimeSpan s_lockWait = TimeSpan.FromSeconds(RuleKeeperConfig.DefaultTimeoutSeconds);
+
     private readonly string _toolRoot;
     private readonly TextWriter _output;
     private readonly TextWriter _error;
@@ -62,6 +65,23 @@ public sealed class CliApplication
             return ExitCodes.Failed;
         }
 
+        try
+        {
+            return await RunCommandAsync(commandLine, input, getEnvironment, token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            await _error.WriteLineAsync($"rule-keeper: 실행하지 못했다: {exception.Message}");
+            return ExitCodes.Failed;
+        }
+    }
+
+    private async Task<Int32> RunCommandAsync(
+        CommandLine commandLine,
+        TextReader input,
+        Func<string, string?> getEnvironment,
+        CancellationToken token)
+    {
         return commandLine.Command switch
         {
             "check" => await new CheckCommand(_engine, _output)

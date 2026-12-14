@@ -13,7 +13,7 @@ internal static class AnalyzerOptionsReader
     public static bool IsEnabled(AnalyzerOptions options, SyntaxTree tree, string name, bool isEnabledByDefault)
     {
         var value = GetValue(options, tree, name);
-        return bool.TryParse(value, out var result) ? result : isEnabledByDefault;
+        return bool.TryParse(value, out var isEnabled) ? isEnabled : isEnabledByDefault;
     }
 
     public static Int32 GetInt(AnalyzerOptions options, SyntaxTree tree, string name, Int32 defaultValue)

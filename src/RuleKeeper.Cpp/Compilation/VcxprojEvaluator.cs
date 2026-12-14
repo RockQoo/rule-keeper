@@ -65,7 +65,15 @@ internal static class VcxprojEvaluator
             return [];
         }
 
-        return [.. sources.EnumerateArray().Select(item => ToSource(item, projectDirectory, systemIncludes))];
+        return [.. sources.EnumerateArray()
+            .Where(item => !IsExcludedFromBuild(item))
+            .Select(item => ToSource(item, projectDirectory, systemIncludes))];
+    }
+
+    // 이 구성(Configuration|Platform)에서 빌드하지 않는 소스. 그 구성의 정의로 읽으면 없던 컴파일 오류가 난다.
+    private static bool IsExcludedFromBuild(JsonElement item)
+    {
+        return GetString(item, "ExcludedFromBuild").Equals("true", StringComparison.OrdinalIgnoreCase);
     }
 
     private static VcxprojSource ToSource(

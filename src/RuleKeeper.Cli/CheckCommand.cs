@@ -27,6 +27,13 @@ internal sealed class CheckCommand
             return ExitCodes.Failed;
         }
 
+        using var repoLock = await RepoLock.AcquireAsync(repoRoot, CliApplication.s_lockWait, token);
+        if (repoLock is null)
+        {
+            await _output.WriteLineAsync(RepoLock.BusyMessage(repoRoot));
+            return ExitCodes.Failed;
+        }
+
         IReadOnlySet<string>? changedFiles = null;
         if (isChangedOnly)
         {

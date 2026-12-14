@@ -14,11 +14,13 @@ internal static class ArgumentNormalizer
     private static readonly string[] s_clFolderPrefixes =
         ["/I", "-I", "/imsvc", "-imsvc", "/external:I", "-external:I"];
     private static readonly string[] s_gccFolderPrefixes = ["-I", "-isystem", "-iquote", "-idirafter"];
+    private static readonly string[] s_clForcedIncludePrefixes = ["/FI", "-FI"];
+    private static readonly string[] s_gccForcedIncludePrefixes = ["-include", "-imacros"];
 
     public static CompileCommand Normalize(CompileCommand command)
     {
         var keptArguments = command.Arguments.Where(argument => !IsPchArgument(command, argument));
-        var arguments = ToAbsoluteFolders(command, keptArguments);
+        var arguments = ToAbsoluteForcedIncludes(command, ToAbsoluteFolders(command, keptArguments));
         if (command.IsClMode)
         {
             AddMissing(arguments, "/w");
@@ -89,7 +91,6 @@ internal static class ArgumentNormalizer
     }
 
     // 상대 경로 include 폴더를 명령의 Directory 기준 절대 경로로 바꾼다. libclang은 이 프로세스의 현재 폴더 기준으로 읽는다.
-    // 강제 include(/FI, -include)는 include 경로에서도 찾으므로 그대로 둔다.
     private static List<string> ToAbsoluteFolders(CompileCommand command, IEnumerable<string> sourceArguments)
     {
         var prefixes = command.IsClMode ? s_clFolderPrefixes : s_gccFolderPrefixes;
@@ -116,6 +117,46 @@ internal static class ArgumentNormalizer
         }
 
         return convertedArguments;
+    }
+
+    // 강제 include(/FI, -include)는 컴파일러가 먼저 작업 폴더(명령의 Directory)에서, 없으면 include 경로에서 찾는다.
+    // libclang은 작업 폴더가 이 프로세스의 현재 폴더라서, Directory 기준으로 있는 파일만 절대 경로로 바꾼다.
+    private static List<string> ToAbsoluteForcedIncludes(CompileCommand command, List<string> arguments)
+    {
+        var prefixes = command.IsClMode ? s_clForcedIncludePrefixes : s_gccForcedIncludePrefixes;
+        var convertedArguments = new List<string>(arguments.Count);
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var argument = arguments[index];
+            var prefix = prefixes.FirstOrDefault(item => argument.StartsWith(item, StringComparison.Ordinal));
+            if (prefix is null || (argument.Length == prefix.Length && index + 1 >= arguments.Count))
+            {
+                convertedArguments.Add(argument);
+            }
+            else if (argument.Length == prefix.Length)
+            {
+                convertedArguments.AddRange([argument, ToExistingAbsolute(command.Directory, arguments[++index])]);
+            }
+            else
+            {
+                convertedArguments.Add(prefix + ToExistingAbsolute(command.Directory, argument[prefix.Length..]));
+            }
+        }
+
+        return convertedArguments;
+    }
+
+    private static string ToExistingAbsolute(string directory, string file)
+    {
+        var absolute = ToAbsolute(directory, file);
+        return File.Exists(absolute) ? absolute : file;
+    }
+
+    // 강제 include의 값인가(-include 다음 인자). 이 값은 컴파일할 원본 파일이 아니다.
+    public static bool IsForcedIncludeValue(IReadOnlyList<string> arguments, Int32 index)
+    {
+        return index > 0 && (s_gccForcedIncludePrefixes.Contains(arguments[index - 1], StringComparer.Ordinal) ||
+            s_clForcedIncludePrefixes.Contains(arguments[index - 1], StringComparer.Ordinal));
     }
 
     private static string ToAbsolute(string directory, string folder)

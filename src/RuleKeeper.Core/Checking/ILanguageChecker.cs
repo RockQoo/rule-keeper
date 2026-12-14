@@ -13,6 +13,10 @@ public interface ILanguageChecker
     // 생성 코드처럼 언제나 보고하지 않을 경로 패턴.
     IReadOnlyList<string> DefaultExcludes { get; }
 
+    // 코드가 그대로여도 검사 결과를 바꾸는 대상 저장소의 설정 파일(git pathspec, "*.editorconfig").
+    // 훅은 이 파일들의 내용도 통과 지문에 넣어, 바뀌면 다시 검사한다.
+    IReadOnlyList<string> InputFilePatterns { get; }
+
     Task<CheckerResult> CheckAsync(CheckerRequest request, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<DoctorItem>> DiagnoseAsync(DoctorRequest request, CancellationToken cancellationToken);

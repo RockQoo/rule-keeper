@@ -20,9 +20,9 @@ public sealed class SourceLineReader
 
     private string[] GetLines(string relativePath)
     {
-        if (_files.TryGetValue(relativePath, out var cached))
+        if (_files.TryGetValue(relativePath, out var cachedLines))
         {
-            return cached;
+            return cachedLines;
         }
 
         var fullPath = Path.Combine(_repoRoot, relativePath);

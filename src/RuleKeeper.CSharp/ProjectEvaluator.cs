@@ -7,7 +7,10 @@ internal static class ProjectEvaluator
 {
     private static readonly string[] s_solutionExtensions = [".sln", ".slnx"];
     private static readonly string[] s_properties =
-        ["Language", "TargetFramework", "TargetFrameworks", "CustomAfterMicrosoftCommonTargets"];
+    [
+        "Language", "TargetFramework", "TargetFrameworks", "CustomAfterMicrosoftCommonTargets",
+        "CustomBeforeMicrosoftCSharpTargets",
+    ];
 
     public static bool IsSolution(string path)
     {
@@ -68,7 +71,8 @@ internal static class ProjectEvaluator
             project,
             ReadProperty(properties, "Language"),
             ReadFrameworks(properties),
-            SplitList(ReadProperty(properties, "CustomAfterMicrosoftCommonTargets")));
+            SplitList(ReadProperty(properties, "CustomAfterMicrosoftCommonTargets")),
+            SplitList(ReadProperty(properties, "CustomBeforeMicrosoftCSharpTargets")));
     }
 
     private static IReadOnlyList<string> ReadFrameworks(JsonElement properties)
@@ -92,7 +96,8 @@ internal sealed record ProjectInfo(
     string Path,
     string Language,
     IReadOnlyList<string> Frameworks,
-    IReadOnlyList<string> ExistingAfterTargets)
+    IReadOnlyList<string> ExistingAfterTargets,
+    IReadOnlyList<string> ExistingBeforeTargets)
 {
     public bool IsCSharp => Language == "C#";
 }

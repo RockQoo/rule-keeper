@@ -7,6 +7,9 @@ namespace RuleKeeper.Core.Processes;
 // 외부 명령(dotnet, git)을 돌린다. 시간을 넘기면 자식 프로세스까지 모두 끝낸다.
 public static class ProcessRunner
 {
+    // 프로세스가 끝난 뒤 남은 출력을 기다리는 시간.
+    private static readonly TimeSpan s_outputGrace = TimeSpan.FromSeconds(5);
+
     public static async Task<ProcessResult> RunAsync(
         string fileName,
         IEnumerable<string> arguments,
@@ -55,11 +58,13 @@ public static class ProcessRunner
         return startInfo;
     }
 
+    // 시간 상한은 프로세스 종료와 출력 읽기 모두에 건다. 프로세스가 끝난 뒤에도 출력 핸들을 물려받은 자손 프로세스가
+    // 남아 파이프가 닫히지 않을 수 있으므로, 끝난 뒤에는 잠깐만 기다리고 그때까지 읽은 출력을 쓴다.
     private static async Task<ProcessResult> WaitAsync(Process process, TimeSpan timeout, CancellationToken token)
     {
         process.StandardInput.Close();
-        var outputTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var errorTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        var output = new StreamCollector(process.StandardOutput);
+        var error = new StreamCollector(process.StandardError);
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeoutSource.CancelAfter(timeout);
         var isTimedOut = false;
@@ -74,9 +79,9 @@ public static class ProcessRunner
             await process.WaitForExitAsync(CancellationToken.None);
         }
 
-        var output = await outputTask;
-        var error = await errorTask;
-        return new ProcessResult(isTimedOut ? -1 : process.ExitCode, output, error, isTimedOut, IsStarted: true);
+        await Task.WhenAll(output.WaitAsync(s_outputGrace), error.WaitAsync(s_outputGrace));
+        var exitCode = isTimedOut ? -1 : process.ExitCode;
+        return new ProcessResult(exitCode, output.GetText(), error.GetText(), isTimedOut, IsStarted: true);
     }
 
     private static void Kill(Process process)

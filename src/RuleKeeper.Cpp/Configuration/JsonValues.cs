@@ -61,7 +61,7 @@ internal static class JsonValues
             return null;
         }
 
-        if (!value.TryGetInt32(out var number) || number < 1)
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number) || number < 1)
         {
             throw new ConfigException($"{sectionName}.{key}는 1 이상의 정수여야 한다");
         }

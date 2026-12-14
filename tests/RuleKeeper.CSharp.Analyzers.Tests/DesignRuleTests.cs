@@ -81,6 +81,23 @@ public sealed class DesignRuleTests
     }
 
     [TestMethod]
+    public async Task TargetTypedNewWithParameterStringIsReportedAsync()
+    {
+        const string Source = """
+            public static class Guard
+            {
+                public static void Check(string name)
+                {
+                    System.ArgumentException error = new("empty", "name");
+                    throw error;
+                }
+            }
+            """;
+        var diagnostics = await AnalyzerRunner.RunAsync(new NameofAnalyzer(), Source);
+        Assert.AreEqual("RKCS004:5", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    [TestMethod]
     public async Task MagicNumberIsReportedOutsideNamedPlacesAsync()
     {
         const string Source = """

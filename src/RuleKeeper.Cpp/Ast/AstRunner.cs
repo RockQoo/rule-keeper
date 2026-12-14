@@ -18,25 +18,36 @@ internal sealed class AstRunner
         _context = context;
     }
 
+    // libclang 호출은 취소할 수 없다. deadline을 넘기면 새 단위는 시작하지 않고 기다리기를 멈춘 뒤 실패로 적는다.
+    // 이미 돌고 있는 네이티브 분석은 끝나는 대로 버려진다(결과는 이미 실패다).
     public async Task RunAsync(
         IReadOnlyList<CompileCommand> units,
         Int32 jobs,
         DateTimeOffset deadline,
         CancellationToken token)
     {
-        var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = jobs, CancellationToken = token };
-        await Parallel.ForEachAsync(units, parallelOptions, (unit, cancellation) =>
+        using var stopSource = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var parallelOptions = new ParallelOptions
         {
-            if (DateTimeOffset.Now > deadline)
-            {
-                var relative = _context.Scope.ToRelative(unit.File) ?? unit.File;
-                _context.Collector.AddFailure($"시간 상한을 넘겨 libclang 검사를 끝내지 못했다({relative} 등)");
-                return ValueTask.CompletedTask;
-            }
-
+            MaxDegreeOfParallelism = jobs,
+            CancellationToken = stopSource.Token,
+        };
+        var work = Parallel.ForEachAsync(units, parallelOptions, (unit, _) =>
+        {
             Analyze(unit);
             return ValueTask.CompletedTask;
         });
+        var remaining = deadline - DateTimeOffset.Now;
+        try
+        {
+            await work.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, token);
+        }
+        catch (TimeoutException)
+        {
+            await stopSource.CancelAsync();
+            _ = work.ContinueWith(task => task.Exception, TaskScheduler.Default);
+            _context.Collector.AddFailure("시간 상한을 넘겨 libclang 검사를 끝내지 못했다");
+        }
     }
 
     private void Analyze(CompileCommand command)

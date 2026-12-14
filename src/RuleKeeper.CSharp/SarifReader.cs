@@ -100,7 +100,8 @@ internal static class SarifReader
 
     private static Int32 GetInt(JsonElement element, string name)
     {
-        return element.TryGetProperty(name, out var value) && value.TryGetInt32(out var number) ? number : 0;
+        var isNumber = element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number;
+        return isNumber && value.TryGetInt32(out var number) ? number : 0;
     }
 }
 

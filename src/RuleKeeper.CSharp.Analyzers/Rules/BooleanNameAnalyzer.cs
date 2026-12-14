@@ -26,7 +26,7 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(AnalyzeVariable, SyntaxKind.VariableDeclarator);
+        context.RegisterSyntaxNodeAction(AnalyzeVariable, VariableDeclarations.Kinds);
         context.RegisterSyntaxNodeAction(AnalyzeParameter, SyntaxKind.Parameter);
         context.RegisterSyntaxNodeAction(AnalyzeProperty, SyntaxKind.PropertyDeclaration);
         context.RegisterSyntaxNodeAction(AnalyzeMethod, SyntaxKind.MethodDeclaration);
@@ -34,18 +34,13 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeVariable(SyntaxNodeAnalysisContext context)
     {
-        var declaration = (VariableDeclaratorSyntax)context.Node;
-        var symbol = context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken);
-        var type = symbol switch
-        {
-            IFieldSymbol field => field.Type,
-            ILocalSymbol local => local.Type,
-            _ => null,
-        };
-        if (symbol is null || !SymbolFacts.IsBoolean(type))
+        var variable = VariableDeclarations.Read(context);
+        if (variable is not { } declared || !SymbolFacts.IsBoolean(declared.Type))
         {
             return;
         }
+
+        var symbol = declared.Symbol;
 
         var declaredField = symbol as IFieldSymbol;
         var candidateName = declaredField is null ? symbol.Name : SymbolFacts.StripFieldPrefix(symbol.Name);
@@ -53,7 +48,7 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
             ? s_memberPrefixes
             : s_statePrefixes;
         var kind = symbol.Kind.ToString().ToLowerInvariant();
-        ReportIfInvalid(context, declaration.Identifier.GetLocation(), candidateName, symbol.Name, kind, prefixes);
+        ReportIfInvalid(context, declared.Identifier.GetLocation(), candidateName, symbol.Name, kind, prefixes);
     }
 
     // RKCS014와 같다: private·internal의 const가 아닌 필드만 _/s_/t_ camelCase이고 나머지는 PascalCase다.

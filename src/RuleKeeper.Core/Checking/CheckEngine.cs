@@ -87,9 +87,9 @@ public sealed class CheckEngine
         foreach (var language in config.Languages)
         {
             var checker = _checkers.First(item => item.Language == language);
-            var (languageReport, found) = await RunCheckerAsync(checker, config, options, token);
+            var (languageReport, foundViolations) = await RunCheckerAsync(checker, config, options, token);
             report.Languages.Add(languageReport);
-            violations.AddRange(found);
+            violations.AddRange(foundViolations);
         }
 
         return violations;

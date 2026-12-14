@@ -9,33 +9,83 @@ internal sealed class FakeChecker : ILanguageChecker
     public const string RuleId = "FAKE001";
     public const string BadMarker = "BAD";
 
+    private Int32 _callCount;
+    private Int32 _runningCount;
+    private Int32 _maxRunningCount;
+
     public string Language => LanguageName;
 
     public IReadOnlyList<string> FileExtensions { get; } = [".fake"];
 
     public IReadOnlyList<string> DefaultExcludes { get; } = ["**/gen/**"];
 
-    public Int32 CallCount { get; private set; }
+    public IReadOnlyList<string> InputFilePatterns { get; } = ["*.editorconfig"];
+
+    public Int32 CallCount => _callCount;
+
+    // 동시에 돈 검사 수의 최댓값.
+    public Int32 MaxRunningCount => _maxRunningCount;
 
     public string? FailureMessage { get; set; }
+
+    // 실패와 함께 찾은 위반도 돌려준다(일부만 돈 검사).
+    public bool IsReturningViolationsOnFailure { get; set; }
+
+    public TimeSpan Delay { get; set; }
 
     public Severity Severity { get; set; } = Severity.Warning;
 
     // 같은 파일을 두 프로젝트가 컴파일한 것처럼 위반을 두 번씩 낸다.
     public bool IsDuplicating { get; set; }
 
-    public Task<CheckerResult> CheckAsync(CheckerRequest request, CancellationToken cancellationToken)
+    public async Task<CheckerResult> CheckAsync(CheckerRequest request, CancellationToken cancellationToken)
     {
-        CallCount++;
-        if (FailureMessage is not null)
+        Interlocked.Increment(ref _callCount);
+        var running = Interlocked.Increment(ref _runningCount);
+        InterlockedMax(ref _maxRunningCount, running);
+        try
         {
-            return Task.FromResult(CheckerResult.Failed(LanguageName, FailureMessage));
+            if (Delay > TimeSpan.Zero)
+            {
+                await Task.Delay(Delay, cancellationToken);
+            }
+
+            return CreateResult(FindViolations(request.RepoRoot));
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _runningCount);
+        }
+    }
+
+    public Task<IReadOnlyList<DoctorItem>> DiagnoseAsync(DoctorRequest request, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<DoctorItem>>([]);
+    }
+
+    private CheckerResult CreateResult(List<Violation> violations)
+    {
+        var reportedViolations = IsDuplicating ? [.. violations, .. violations] : violations;
+        if (FailureMessage is null)
+        {
+            return new CheckerResult { Language = LanguageName, IsCompleted = true, Violations = reportedViolations };
         }
 
-        var violations = new List<Violation>();
-        foreach (var path in Directory.EnumerateFiles(request.RepoRoot, "*.fake", SearchOption.AllDirectories))
+        return new CheckerResult
         {
-            var relative = Path.GetRelativePath(request.RepoRoot, path).Replace('\\', '/');
+            Language = LanguageName,
+            IsCompleted = false,
+            Failures = [FailureMessage],
+            Violations = IsReturningViolationsOnFailure ? reportedViolations : [],
+        };
+    }
+
+    private List<Violation> FindViolations(string repoRoot)
+    {
+        var violations = new List<Violation>();
+        foreach (var path in Directory.EnumerateFiles(repoRoot, "*.fake", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(repoRoot, path).Replace('\\', '/');
             var lines = File.ReadAllLines(path);
             for (var index = 0; index < lines.Length; index++)
             {
@@ -46,13 +96,21 @@ internal sealed class FakeChecker : ILanguageChecker
             }
         }
 
-        var reportedViolations = IsDuplicating ? [.. violations, .. violations] : violations;
-        var result = new CheckerResult { Language = LanguageName, IsCompleted = true, Violations = reportedViolations };
-        return Task.FromResult(result);
+        return violations;
     }
 
-    public Task<IReadOnlyList<DoctorItem>> DiagnoseAsync(DoctorRequest request, CancellationToken cancellationToken)
+    private static void InterlockedMax(ref Int32 target, Int32 value)
     {
-        return Task.FromResult<IReadOnlyList<DoctorItem>>([]);
+        var current = Volatile.Read(ref target);
+        while (value > current)
+        {
+            var previous = Interlocked.CompareExchange(ref target, value, current);
+            if (previous == current)
+            {
+                return;
+            }
+
+            current = previous;
+        }
     }
 }

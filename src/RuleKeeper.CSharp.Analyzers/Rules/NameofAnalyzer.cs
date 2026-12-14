@@ -77,7 +77,7 @@ public sealed class NameofAnalyzer : DiagnosticAnalyzer
         ArgumentSyntax argument,
         string identifier)
     {
-        if (argument.Parent?.Parent is not ObjectCreationExpressionSyntax creation)
+        if (argument.Parent?.Parent is not BaseObjectCreationExpressionSyntax creation)
         {
             return null;
         }
@@ -99,7 +99,7 @@ public sealed class NameofAnalyzer : DiagnosticAnalyzer
         ArgumentSyntax argument,
         string identifier)
     {
-        if (argument.Parent?.Parent is not ObjectCreationExpressionSyntax creation)
+        if (argument.Parent?.Parent is not BaseObjectCreationExpressionSyntax creation)
         {
             return null;
         }

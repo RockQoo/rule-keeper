@@ -19,6 +19,9 @@ public sealed class CppChecker : ILanguageChecker
     public IReadOnlyList<string> DefaultExcludes { get; } =
         ["**/Gen/**", "**/vcpkg_installed/**", "*.pb.h", "*.pb.cc", "*.generated.h"];
 
+    public IReadOnlyList<string> InputFilePatterns { get; } =
+        ["*.clang-tidy", "*compile_commands.json", "*.vcxproj", "*.props", "*.targets", "*.sln", "*.slnx"];
+
     public async Task<CheckerResult> CheckAsync(CheckerRequest request, CancellationToken cancellationToken)
     {
         CppOptions options;

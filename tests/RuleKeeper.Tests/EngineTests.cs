@@ -89,6 +89,21 @@ public sealed class EngineTests
         Assert.AreEqual(ExitCodes.Passed, run.Report.ExitCode);
     }
 
+    [TestMethod]
+    public async Task ChangedFileWithOtherCaseStillBlocksOnWindowsAsync()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("대소문자를 가리지 않는 파일 시스템에서만 뜻이 있다");
+        }
+
+        using var repo = TempRepo.Create(isGitRepo: false);
+        repo.Write(RuleKeeperConfig.FileName, Config);
+        repo.Write("Src/a.fake", "BAD\n");
+        var run = await RunAsync(new FakeChecker(), repo.Root, ["src/A.fake"]);
+        Assert.AreEqual(ExitCodes.Violations, run.Report.ExitCode);
+    }
+
     private static Task<CheckRun> RunAsync(FakeChecker checker, string root, IReadOnlyList<string>? changedFiles)
     {
         var engine = new CheckEngine([checker], root);

@@ -13,6 +13,9 @@ internal static class CheckPlanner
     private static readonly IReadOnlySet<string> s_headerExtensions =
         new HashSet<string>([".h", ".hh", ".hpp", ".hxx", ".h++"], StringComparer.OrdinalIgnoreCase);
 
+    // 헤더 확장자를 git pathspec으로("*.h"). 어느 소스도 include하지 않은 헤더를 찾을 때 쓴다.
+    public static IReadOnlyList<string> HeaderPatterns { get; } = [.. s_headerExtensions.Select(item => "*" + item)];
+
     private static readonly IReadOnlySet<string> s_fragmentExtensions =
         new HashSet<string>([".inl", ".ipp", ".tpp"], StringComparer.OrdinalIgnoreCase);
 

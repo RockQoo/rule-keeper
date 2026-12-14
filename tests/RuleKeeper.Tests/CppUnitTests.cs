@@ -1,7 +1,9 @@
 using System.Text.Json;
 using RuleKeeper.Core.Configuration;
 using RuleKeeper.Core.Checking;
+using RuleKeeper.Core.Processes;
 using RuleKeeper.Core.SourceText;
+using RuleKeeper.Cpp;
 using RuleKeeper.Cpp.Ast;
 using RuleKeeper.Cpp.Compilation;
 using RuleKeeper.Cpp.Configuration;
@@ -168,6 +170,38 @@ public sealed class CppUnitTests
         CollectionAssert.Contains(arguments.ToList(), "/imsvcC:\\repo\\vcpkg_installed\\x64\\include");
         CollectionAssert.Contains(arguments.ToList(), "/imsvcC:\\sdk\\include");
         Assert.IsFalse(arguments.Any(argument => argument.Contains('%', StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void CrashedClangTidyIsFailure()
+    {
+        using var repo = TempRepo.Create(isGitRepo: false);
+        var file = Path.Combine(repo.Root, "a.cpp");
+        var settings = CppSettings.Load(Path.Combine(AppContext.BaseDirectory, "rules"), null);
+        var scope = new SourceScope(repo.Root, [], [], null);
+        var collector = new FindingCollector();
+        var runner = new TidyRunner("clang-tidy", repo.Root, "x.yaml", scope, new FindingFactory(settings), collector);
+        const Int32 accessViolation = -1073741819;
+        const string StackDump = "Stack dump:\n0. Program arguments: x\n";
+        var crashed = new ProcessResult(accessViolation, string.Empty, StackDump, IsTimedOut: false, IsStarted: true);
+        runner.Collect(new CompileCommand(repo.Root, file, ["clang++", file]), crashed);
+        Assert.HasCount(1, collector.GetFailures());
+    }
+
+    [TestMethod]
+    public void SourcesExcludedFromBuildAreSkipped()
+    {
+        const string json = """
+            {
+              "Properties": { "IncludePath": "" },
+              "Items": { "ClCompile": [
+                { "FullPath": "C:\\repo\\Game\\World.cpp", "ExcludedFromBuild": "" },
+                { "FullPath": "C:\\repo\\Game\\Linux.cpp", "ExcludedFromBuild": "true" }
+              ] }
+            }
+            """;
+        var sources = VcxprojEvaluator.Parse(json, "C:\\repo\\Game");
+        Assert.AreEqual("C:\\repo\\Game\\World.cpp", sources.Single().Command.File);
     }
 
     [TestMethod]

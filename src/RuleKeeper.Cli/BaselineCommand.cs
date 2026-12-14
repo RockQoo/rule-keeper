@@ -26,6 +26,18 @@ internal sealed class BaselineCommand
             return ExitCodes.Failed;
         }
 
+        using var repoLock = await RepoLock.AcquireAsync(repoRoot, CliApplication.s_lockWait, token);
+        if (repoLock is null)
+        {
+            await _output.WriteLineAsync(RepoLock.BusyMessage(repoRoot));
+            return ExitCodes.Failed;
+        }
+
+        return await WriteBaselineAsync(repoRoot, token);
+    }
+
+    private async Task<Int32> WriteBaselineAsync(string repoRoot, CancellationToken token)
+    {
         var options = new CheckOptions { RepoRoot = repoRoot, IsBaselineIgnored = true, Log = _output };
         var run = await _engine.RunAsync(options, token);
         var reportPath = ReportWriter.Write(run.Report);

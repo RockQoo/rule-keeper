@@ -55,6 +55,45 @@ public sealed class EndToEndTests
         StringAssert.Contains(output.ToString(), "systemMessage");
     }
 
+    // 대상 앱이 실행 중이라 출력 DLL이 잠겨 있어도 검사는 끝까지 돌고, 대상의 빌드 결과물(bin, obj의 DLL)은 그대로다.
+    // obj의 캐시(*.cache)는 dotnet format이 프로젝트를 읽으며 다시 쓸 수 있어 비교하지 않는다.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task CheckLeavesTargetOutputAloneAsync()
+    {
+        using var repo = CopySample();
+        var build = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+            "dotnet", ["build", repo.Root, "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false"])
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        })!;
+        await build.StandardOutput.ReadToEndAsync();
+        await build.WaitForExitAsync();
+        Assert.AreEqual(0, build.ExitCode);
+        var dll = Path.Combine(repo.Root, "bin", "Debug", "net10.0", "SampleApp.dll");
+        var originalOutputs = SnapshotOutputs(repo.Root);
+
+        Int32 exitCode;
+        string output;
+        using (new FileStream(dll, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            (exitCode, output) = await RunCliAsync("check", "--repo", repo.Root);
+        }
+
+        Assert.AreEqual(ExitCodes.Violations, exitCode, output);
+        CollectionAssert.AreEquivalent(originalOutputs, SnapshotOutputs(repo.Root));
+    }
+
+    private static List<string> SnapshotOutputs(string root)
+    {
+        return [.. new[] { "bin", "obj" }
+            .Select(folder => Path.Combine(root, folder))
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            .Where(file => !file.EndsWith(".cache", StringComparison.Ordinal))
+            .Select(file => $"{Path.GetRelativePath(root, file)}|{File.GetLastWriteTimeUtc(file).Ticks}")];
+    }
+
     private static async Task<(Int32 ExitCode, string Output)> RunCliAsync(params string[] args)
     {
         var output = new StringWriter();

@@ -13,6 +13,9 @@ public sealed class HookRunner
     public const string DisableVariable = "RULE_KEEPER_DISABLE";
     public const string ProjectDirectoryVariable = "CLAUDE_PROJECT_DIR";
 
+    // 같은 저장소의 다른 검사가 끝나기를 기다리는 시간. 넘기면 막지 않고 알린다(Stop 훅 시간 상한 안에 끝나게).
+    private static readonly TimeSpan s_lockWait = TimeSpan.FromSeconds(60);
+
     private readonly CheckEngine _engine;
     private readonly string _toolRoot;
     private readonly Func<string, string?> _getEnvironment;
@@ -62,14 +65,19 @@ public sealed class HookRunner
     {
         try
         {
-            var state = HookState.Load(repoRoot);
-            if (state.SessionId != payload.SessionId || !payload.IsStopHookActive)
+            using var repoLock = await RepoLock.AcquireAsync(repoRoot, s_lockWait, token);
+            if (repoLock is null)
             {
-                state.SessionId = payload.SessionId;
-                state.ConsecutiveBlocks = 0;
+                return new HookResponse(null, $"rule-keeper: {RepoLock.BusyMessage(repoRoot)}(막지 않는다)");
             }
 
-            return await CheckRepoAsync(repoRoot, state, token);
+            var target = new HookTarget(repoRoot, HookState.Load(repoRoot), payload.SessionId);
+            if (!payload.IsStopHookActive)
+            {
+                target.State.SetBlocks(target.SessionId, 0);
+            }
+
+            return await CheckRepoAsync(target, token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -77,27 +85,42 @@ public sealed class HookRunner
         }
     }
 
-    private async Task<HookResponse> CheckRepoAsync(string repoRoot, HookState state, CancellationToken token)
+    private async Task<HookResponse> CheckRepoAsync(HookTarget target, CancellationToken token)
     {
         var extensions = _engine.Checkers.SelectMany(checker => checker.FileExtensions).ToList();
-        var changes = await ChangeDetector.DetectAsync(repoRoot, state.CheckedHead, extensions, token);
-        var fingerprint = changes.Files.Count == 0 ? null : StateFingerprint.Compute(repoRoot, _toolRoot, changes);
-        if (fingerprint is null || fingerprint == state.PassedFingerprint)
+        var changes = await ChangeDetector.DetectAsync(target.RepoRoot, target.State.CheckedHead, extensions, token);
+        if (changes.Files.Count == 0)
         {
-            MarkPassed(repoRoot, state, changes.Head, fingerprint ?? state.PassedFingerprint);
+            MarkPassed(target, changes.Head, target.State.PassedFingerprint);
+            return HookResponse.Allow;
+        }
+
+        var inputFiles = await ListInputFilesAsync(target.RepoRoot, token);
+        var fingerprint = StateFingerprint.Compute(target.RepoRoot, _toolRoot, changes, inputFiles);
+        if (fingerprint == target.State.PassedFingerprint)
+        {
+            MarkPassed(target, changes.Head, fingerprint);
             return HookResponse.Allow;
         }
 
         var changedFiles = changes.Files.ToHashSet(StringComparer.Ordinal);
-        var options = new CheckOptions { RepoRoot = repoRoot, ChangedFiles = changedFiles };
+        var options = new CheckOptions { RepoRoot = target.RepoRoot, ChangedFiles = changedFiles };
         var run = await _engine.RunAsync(options, token);
         var reportPath = ReportWriter.Write(run.Report);
-        return Decide(repoRoot, state, run.Report, changes.Head, fingerprint, reportPath);
+        return Decide(target, run.Report, changes.Head, fingerprint, reportPath);
+    }
+
+    private async Task<IReadOnlyList<string>> ListInputFilesAsync(string repoRoot, CancellationToken token)
+    {
+        var patterns = _engine.Checkers
+            .SelectMany(checker => checker.InputFilePatterns)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return patterns.Count == 0 ? [] : await GitClient.ListFilesAsync(repoRoot, patterns, token);
     }
 
     private static HookResponse Decide(
-        string repoRoot,
-        HookState state,
+        HookTarget target,
         CheckReport report,
         string? head,
         string fingerprint,
@@ -108,45 +131,45 @@ public sealed class HookRunner
         {
             if (report.ExitCode == ExitCodes.Passed)
             {
-                MarkPassed(repoRoot, state, head, fingerprint);
+                MarkPassed(target, head, fingerprint);
                 return HookResponse.Allow;
             }
 
-            state.Save(repoRoot);
+            target.State.Save(target.RepoRoot);
             return new HookResponse(null, failure);
         }
 
-        return BlockOrRelease(repoRoot, state, report, reportPath, failure);
+        return BlockOrRelease(target, report, reportPath, failure);
     }
 
-    // 막는 위반이 남았을 때: 연속 MaxConsecutiveBlocks번 막았으면 풀어 주며 사람에게 알리고, 아니면 막는다.
+    // 막는 위반이 남았을 때: 이 세션에서 연속 MaxConsecutiveBlocks번 막았으면 풀어 주며 사람에게 알리고, 아니면 막는다.
     private static HookResponse BlockOrRelease(
-        string repoRoot,
-        HookState state,
+        HookTarget target,
         CheckReport report,
         string reportPath,
         string? failure)
     {
-        if (state.ConsecutiveBlocks >= MaxConsecutiveBlocks)
+        var blocks = target.State.GetBlocks(target.SessionId);
+        if (blocks >= MaxConsecutiveBlocks)
         {
-            state.ConsecutiveBlocks = 0;
-            state.Save(repoRoot);
+            target.State.SetBlocks(target.SessionId, 0);
+            target.State.Save(target.RepoRoot);
             var release = HookMessages.Release(report, MaxConsecutiveBlocks, reportPath);
             return new HookResponse(null, JoinMessages(release, failure));
         }
 
-        state.ConsecutiveBlocks++;
-        state.Save(repoRoot);
-        var block = HookMessages.Block(report, state.ConsecutiveBlocks, MaxConsecutiveBlocks, reportPath);
+        target.State.SetBlocks(target.SessionId, blocks + 1);
+        target.State.Save(target.RepoRoot);
+        var block = HookMessages.Block(report, blocks + 1, MaxConsecutiveBlocks, reportPath);
         return new HookResponse(block, failure);
     }
 
-    private static void MarkPassed(string repoRoot, HookState state, string? head, string? fingerprint)
+    private static void MarkPassed(HookTarget target, string? head, string? fingerprint)
     {
-        state.ConsecutiveBlocks = 0;
-        state.CheckedHead = head;
-        state.PassedFingerprint = fingerprint;
-        state.Save(repoRoot);
+        target.State.SetBlocks(target.SessionId, 0);
+        target.State.CheckedHead = head;
+        target.State.PassedFingerprint = fingerprint;
+        target.State.Save(target.RepoRoot);
     }
 
     private static HookResponse Combine(IReadOnlyList<HookResponse> outcomes)
@@ -161,4 +184,6 @@ public sealed class HookRunner
         var presentParts = parts.Where(part => !string.IsNullOrEmpty(part)).ToList();
         return presentParts.Count == 0 ? null : string.Join("\n\n", presentParts);
     }
+
+    private sealed record HookTarget(string RepoRoot, HookState State, string? SessionId);
 }
