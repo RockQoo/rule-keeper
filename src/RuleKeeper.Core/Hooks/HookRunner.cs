@@ -52,11 +52,14 @@ public sealed class HookRunner
         }
 
         var directory = payload.Cwd ?? _getEnvironment(ProjectDirectoryVariable) ?? _currentDirectory;
+        var targets = TargetRepoFinder.Find(directory);
         var outcomes = new List<HookResponse>();
-        foreach (var repoRoot in TargetRepoFinder.Find(directory))
+        foreach (var repoRoot in targets.Repos)
         {
             outcomes.Add(await RunRepoAsync(repoRoot, payload, token));
         }
+
+        outcomes.AddRange(targets.ConfigMissingRepos.Select(NotifyMissingConfig));
 
         return Combine(outcomes);
     }
@@ -72,6 +75,12 @@ public sealed class HookRunner
             }
 
             var target = new HookTarget(repoRoot, HookState.Load(repoRoot), payload.SessionId);
+            if (target.State.HasNotifiedMissingConfig)
+            {
+                target.State.HasNotifiedMissingConfig = false;
+                target.State.Save(repoRoot);
+            }
+
             if (!payload.IsStopHookActive)
             {
                 target.State.SetBlocks(target.SessionId, 0);
@@ -82,6 +91,27 @@ public sealed class HookRunner
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return new HookResponse(null, $"rule-keeper: {repoRoot} 훅 오류로 확인하지 못했다: {exception.Message}");
+        }
+    }
+
+    // 훅 상태는 남았는데 rule-keeper.json이 없어진 저장소: 검사하지 않고 막지도 않는다. 사람에게 한 번만 알린다.
+    private static HookResponse NotifyMissingConfig(string repoRoot)
+    {
+        try
+        {
+            var state = HookState.Load(repoRoot);
+            if (state.HasNotifiedMissingConfig)
+            {
+                return HookResponse.Allow;
+            }
+
+            state.HasNotifiedMissingConfig = true;
+            state.Save(repoRoot);
+            return new HookResponse(null, HookMessages.MissingConfig(repoRoot));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new HookResponse(null, $"rule-keeper: {repoRoot} 훅 상태를 읽지 못했다: {exception.Message}");
         }
     }
 

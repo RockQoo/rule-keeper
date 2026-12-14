@@ -28,6 +28,9 @@ public sealed class HookState
     // 커밋 전까지 끈 곳은 계속 새것으로 잡히므로, 이미 알린 것은 다시 알리지 않는다. 지금 새로 끈 곳만 남긴다.
     public List<string> NotifiedSuppressions { get; set; } = [];
 
+    // rule-keeper.json이 없어졌다고 사람에게 이미 알렸는지. 설정이 다시 생기면 지워, 또 없어지면 다시 알린다.
+    public bool HasNotifiedMissingConfig { get; set; }
+
     public static string GetPath(string repoRoot)
     {
         return Path.Combine(repoRoot, ToolInfo.ReportFolder, FileName);
