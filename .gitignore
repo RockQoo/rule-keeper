@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+artifacts/
+dist/
+
+# 로컬 전용
+STATUS.md
+QA-LOG.md
+.qa/
+.review/
+code-review/
+review.md
+.rule-keeper/
