@@ -107,6 +107,22 @@ public sealed partial class HookTests
         Assert.IsFalse(second.SystemMessage!.Contains("b.fake:4", StringComparison.Ordinal), second.SystemMessage);
     }
 
+    // 이미 알린 끈 곳의 앞뒤 줄 하나만 바뀌고 같은 이유로 옛 앞뒤 줄({, })과 같은 곳에 새로 끄면,
+    // 끈 줄과 남은 앞뒤 줄 하나가 같은 것을 옛 것으로 보고 새로 끈 줄을 알린다.
+    [TestMethod]
+    public async Task SuppressionWithChangedNeighborIsMatchedByLineAsync()
+    {
+        using var repo = CreateRepoWithChange("b.fake", "{\na OFF: 같은 이유\n}\n");
+        var checker = new FakeChecker();
+        var first = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(first.SystemMessage, "b.fake:2");
+
+        repo.Write("b.fake", "{\na OFF: 같은 이유\nmore\n}\n{\nb OFF: 같은 이유\n}\n");
+        var second = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(second.SystemMessage, "b.fake:6");
+        Assert.IsFalse(second.SystemMessage!.Contains("b.fake:2", StringComparison.Ordinal), second.SystemMessage);
+    }
+
     // 이미 알린 끈 곳의 바로 위 줄에 같은 이유로 하나 더 꺼도(앞뒤 줄이 둘 다 바뀌어도) 새로 끈 줄을 알린다.
     [TestMethod]
     public async Task SameReasonSuppressionAddedRightAboveIsNotifiedAsync()
@@ -122,17 +138,23 @@ public sealed partial class HookTests
         Assert.IsFalse(second.SystemMessage!.Contains("b.fake:3", StringComparison.Ordinal), second.SystemMessage);
     }
 
-    // 이전 버전이 남긴 훅 상태의 열쇠(앞뒤 줄 지문 없음, 앞뒤 줄 지문만 있음)도 이미 알린 것으로 알아본다.
+    // 이전 버전이 남긴 훅 상태의 열쇠(지문 없음, 앞뒤 줄 지문만, 끈 줄과 앞뒤 줄 지문)도 이미 알린 것으로 알아본다.
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task SuppressionNotifiedByOlderVersionIsNotRepeatedAsync(bool hasNeighbors)
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    public async Task SuppressionNotifiedByOlderVersionIsNotRepeatedAsync(Int32 fingerprintCount)
     {
         using var repo = CreateRepoWithChange("b.fake", "good\nOFF: 같은 이유\n");
         var oldKey = string.Join('\n', "b.fake", "OFF", FakeChecker.RuleId, "같은 이유");
-        if (hasNeighbors)
+        var neighbors = Fingerprint.Compute("SUPPRESSION-NEIGHBORS", "b.fake", "good\n");
+        if (fingerprintCount == 1)
         {
-            oldKey += "\n" + Fingerprint.Compute("SUPPRESSION-NEIGHBORS", "b.fake", "good\n");
+            oldKey += "\n" + neighbors;
+        }
+        else if (fingerprintCount == 2)
+        {
+            oldKey += "\n" + Fingerprint.Compute("SUPPRESSION-LINE", "b.fake", "OFF:같은이유") + " " + neighbors;
         }
 
         new HookState { NotifiedSuppressions = [oldKey] }.Save(repo.Root);
