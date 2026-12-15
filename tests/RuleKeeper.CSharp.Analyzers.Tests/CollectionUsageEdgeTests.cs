@@ -163,4 +163,61 @@ public sealed class CollectionUsageEdgeTests
         var diagnostics = await RunAsync(Source);
         Assert.AreEqual("RKCS003:7,RKCS003:8", AnalyzerRunner.Describe(diagnostics));
     }
+
+    // 컬렉션 인터페이스에 없어도 여러 항목을 다루는 ConcurrentDictionary 멤버(ToArray, IsEmpty)는 여러 개로 다룬다.
+    // 인덱서만 쓰면 단수 이름 그대로 통과한다.
+    [TestMethod]
+    public async Task ConcurrentDictionaryMultiItemMembersNeedPluralAsync()
+    {
+        const string Source = """
+            using System.Collections.Concurrent;
+
+            public static class Reader
+            {
+                public static System.Int32 Read()
+                {
+                    var copied = new ConcurrentDictionary<string, System.Int32>();
+                    copied["a"] = 1;
+                    var cache = new ConcurrentDictionary<string, System.Int32>();
+                    cache["a"] = 1;
+                    if (cache.IsEmpty)
+                    {
+                        return 0;
+                    }
+
+                    var entry = new ConcurrentDictionary<string, System.Int32>();
+                    entry["a"] = 1;
+                    return copied.ToArray().Length + entry["a"] + cache["a"];
+                }
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS003:7,RKCS003:9", AnalyzerRunner.Describe(diagnostics));
+    }
+
+    // SortedList의 RemoveAt·IndexOfValue도 컬렉션 인터페이스에 없지만 여러 개로 다룬다.
+    [TestMethod]
+    public async Task SortedListMultiItemMembersNeedPluralAsync()
+    {
+        const string Source = """
+            using System.Collections.Generic;
+
+            public static class Reader
+            {
+                public static System.Int32 Read()
+                {
+                    var trimmed = new SortedList<string, System.Int32>();
+                    trimmed["a"] = 1;
+                    trimmed.RemoveAt(0);
+                    var located = new SortedList<string, System.Int32>();
+                    located["a"] = 1;
+                    var entry = new SortedList<string, System.Int32>();
+                    entry["a"] = 1;
+                    return located.IndexOfValue(1) + entry["a"];
+                }
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS003:7,RKCS003:10", AnalyzerRunner.Describe(diagnostics));
+    }
 }
