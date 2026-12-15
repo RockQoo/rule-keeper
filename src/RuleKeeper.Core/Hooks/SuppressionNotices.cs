@@ -11,6 +11,8 @@ namespace RuleKeeper.Core.Hooks;
 // 같은 수면 끈 줄 → 위 줄 → 아래 줄이 든 것부터 본다: 셋 → 끈 줄과 위 줄 → 끈 줄과 아래 줄 → 위 줄과 아래 줄
 // → 끈 줄 → 위 줄 → 아래 줄 → 열쇠만(같은 단계에서는 앞쪽부터).
 // 끈 줄만 바뀐 것은 앞뒤 줄 둘로, 앞뒤 줄 하나만 바뀐 것은 끈 줄과 남은 하나로 짝지어진다.
+// 이전 버전 열쇠의 앞뒤 줄 지문(위 줄과 아래 줄을 묶어 하나로 만든 것)은 위 줄과 아래 줄이 함께 든 단계 바로 뒤에서 쓴다:
+// 셋 다음에 끈 줄과 앞뒤 줄, 위 줄과 아래 줄 다음에 앞뒤 줄. 이 단계는 이전 버전 열쇠만, 다른 단계는 지금 열쇠만 짝짓는다.
 internal static partial class SuppressionNotices
 {
     // 지문을 만들 때 쓰는 이름. 위반 지문과 섞이지 않게 따로 둔다.
@@ -18,13 +20,18 @@ internal static partial class SuppressionNotices
     private const string AboveRuleId = "SUPPRESSION-ABOVE";
     private const string BelowRuleId = "SUPPRESSION-BELOW";
 
+    // 이전 버전 열쇠의 앞뒤 줄 지문 이름. 그 열쇠와 짝짓도록 지금 끈 곳도 같은 식으로 계산한다(훅 상태에는 남기지 않는다).
+    private const string NeighborsRuleId = "SUPPRESSION-NEIGHBORS";
+
     // 짝짓는 차례. 앞 단계에서 짝지은 것은 뒤 단계에서 다시 쓰지 않는다.
     private static readonly Func<NoticeKey, string?>[] s_matchStages =
     [
         key => JoinTokens(key.Line, key.Above, key.Below),
+        key => JoinTokens(key.Line, key.Neighbors),
         key => JoinTokens(key.Line, key.Above),
         key => JoinTokens(key.Line, key.Below),
         key => JoinTokens(key.Above, key.Below),
+        key => key.Neighbors,
         key => key.Line,
         key => key.Above,
         key => key.Below,
@@ -122,20 +129,25 @@ internal static partial class SuppressionNotices
                 Fingerprint.NormalizeLine(reader.GetLine(suppression.Path, line)));
         }
 
+        var neighbors = string.Join(
+            '\n',
+            Fingerprint.NormalizeLine(reader.GetLine(suppression.Path, suppression.Line - 1)),
+            Fingerprint.NormalizeLine(reader.GetLine(suppression.Path, suppression.Line + 1)));
         return new NoticeKey(
             string.Join('\n', suppression.Path, suppression.Form, ruleIds, suppression.Reason),
             ComputeLine(LineRuleId, suppression.Line),
             ComputeLine(AboveRuleId, suppression.Line - 1),
-            ComputeLine(BelowRuleId, suppression.Line + 1));
+            ComputeLine(BelowRuleId, suppression.Line + 1),
+            Fingerprint.Compute(NeighborsRuleId, suppression.Path, neighbors));
     }
 
     [GeneratedRegex("^(?<first>[0-9a-f]{32})(?: (?<second>[0-9a-f]{32}))?(?: (?<third>[0-9a-f]{32}))?$")]
     private static partial Regex FingerprintsRegex();
 
     // 훅 상태에 남기는 열쇠: 파일, 모양, 규칙, 이유(줄 번호는 넣지 않는다), 마지막 줄에 "끈 줄 지문 위 줄 지문 아래 줄 지문".
-    // 이전 버전의 열쇠도 읽는다: 마지막 줄이 "끈 줄 지문 앞뒤 줄 지문"인 것(끈 줄 지문만 쓴다),
-    // 앞뒤 줄 지문뿐인 것, 지문 없이 네 부분뿐인 것(지문을 쓰지 않는다).
-    private sealed record NoticeKey(string Suppression, string? Line, string? Above, string? Below)
+    // 이전 버전의 열쇠도 읽는다: 마지막 줄이 "끈 줄 지문 앞뒤 줄 지문"인 것, 앞뒤 줄 지문뿐인 것(앞뒤 줄 지문은 Neighbors),
+    // 지문 없이 네 부분뿐인 것(지문을 쓰지 않는다).
+    private sealed record NoticeKey(string Suppression, string? Line, string? Above, string? Below, string? Neighbors)
     {
         public static NoticeKey Parse(string text)
         {
@@ -143,7 +155,7 @@ internal static partial class SuppressionNotices
             var match = lastBreak < 0 ? Match.Empty : FingerprintsRegex().Match(text[(lastBreak + 1)..]);
             if (!match.Success)
             {
-                return new NoticeKey(text, null, null, null);
+                return new NoticeKey(text, null, null, null, null);
             }
 
             var suppression = text[..lastBreak];
@@ -153,11 +165,15 @@ internal static partial class SuppressionNotices
                     suppression,
                     match.Groups["first"].Value,
                     match.Groups["second"].Value,
-                    match.Groups["third"].Value);
+                    match.Groups["third"].Value,
+                    null);
             }
 
-            var line = match.Groups["second"].Success ? match.Groups["first"].Value : null;
-            return new NoticeKey(suppression, line, null, null);
+            var second = match.Groups["second"];
+            var first = match.Groups["first"].Value;
+            return second.Success
+                ? new NoticeKey(suppression, first, null, null, second.Value)
+                : new NoticeKey(suppression, null, null, null, first);
         }
 
         public override string ToString()

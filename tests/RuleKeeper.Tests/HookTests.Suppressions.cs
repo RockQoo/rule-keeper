@@ -154,12 +154,53 @@ public sealed partial class HookTests
         }
         else if (fingerprintCount == 2)
         {
-            oldKey += "\n" + Fingerprint.Compute("SUPPRESSION-LINE", "b.fake", "OFF:같은이유") + " " + neighbors;
+            oldKey += "\n" + LineFingerprint("OFF: 같은 이유") + " " + neighbors;
         }
 
         new HookState { NotifiedSuppressions = [oldKey] }.Save(repo.Root);
         var response = await RunHookAsync(new FakeChecker(), repo, Input("s1", false));
         Assert.IsFalse(response.SystemMessage?.Contains("같은 이유") ?? false, response.SystemMessage);
+    }
+
+    // 이전 버전의 두 지문 열쇠는 끈 줄 지문으로 짝짓는다: 같은 이유로 끈 곳 둘 가운데 둘째 줄 지문이 든 열쇠면 첫째를 알린다.
+    [TestMethod]
+    public async Task OlderVersionKeyIsMatchedByLineFingerprintAsync()
+    {
+        using var repo = CreateRepoWithChange("b.fake", "a OFF: 같은 이유\ngood\nb OFF: 같은 이유\n");
+        var otherNeighbors = Fingerprint.Compute("SUPPRESSION-NEIGHBORS", "b.fake", "none\nnone");
+        var oldKey = string.Join(
+            '\n',
+            "b.fake",
+            "OFF",
+            FakeChecker.RuleId,
+            "같은 이유",
+            LineFingerprint("b OFF: 같은 이유") + " " + otherNeighbors);
+        new HookState { NotifiedSuppressions = [oldKey] }.Save(repo.Root);
+        var response = await RunHookAsync(new FakeChecker(), repo, Input("s1", false));
+        StringAssert.Contains(response.SystemMessage, "b.fake:1");
+        Assert.IsFalse(response.SystemMessage!.Contains("b.fake:3", StringComparison.Ordinal), response.SystemMessage);
+    }
+
+    // 이전 버전 열쇠(앞뒤 줄 지문이 든 것)로 알린 끈 곳의 끈 줄만 바뀌고 같은 이유로 옛 줄과 같은 모양을 새로 끄면,
+    // 업그레이드 직후 첫 검사에서도 앞뒤 줄이 같은 것을 옛 것으로 보고 새로 끈 줄을 알린다.
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public async Task OlderVersionKeyIsMatchedByNeighborsAsync(Int32 fingerprintCount)
+    {
+        using var repo = CreateRepoWithChange("b.fake", "x OFF: 같은 이유\nmid\ngood\ny OFF: 같은 이유\nnext\n");
+        var neighbors = Fingerprint.Compute("SUPPRESSION-NEIGHBORS", "b.fake", "good\nnext");
+        var fingerprints = fingerprintCount == 2 ? LineFingerprint("x OFF: 같은 이유") + " " + neighbors : neighbors;
+        var oldKey = string.Join('\n', "b.fake", "OFF", FakeChecker.RuleId, "같은 이유", fingerprints);
+        new HookState { NotifiedSuppressions = [oldKey] }.Save(repo.Root);
+        var response = await RunHookAsync(new FakeChecker(), repo, Input("s1", false));
+        StringAssert.Contains(response.SystemMessage, "b.fake:1");
+        Assert.IsFalse(response.SystemMessage!.Contains("b.fake:4", StringComparison.Ordinal), response.SystemMessage);
+    }
+
+    private static string LineFingerprint(string line)
+    {
+        return Fingerprint.Compute("SUPPRESSION-LINE", "b.fake", Fingerprint.NormalizeLine(line));
     }
 
     [TestMethod]
