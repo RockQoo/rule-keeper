@@ -90,7 +90,7 @@ rule-keeper (명령 하나)
 - **공백 서식 검사(`dotnet format whitespace`)는 기본으로 켠다.** 서식 기준은 MS 기본값이다: switch의 case는 한 단계 들여쓰고, case 아래 블록은 case보다 한 단계 안, `break`는 블록 안. object initializer는 여러 줄.
 - **규칙 표에 예외를 더하지 않는다**(원본 동작 그대로). 매직 넘버는 이름 붙은 인수·속성 대입도 걸리고, 복수형은 바이트 버퍼·다차원 배열도 걸리고, bool 이름은 bool을 읽는 메서드도 걸리고, `abstract record`도 `...Base`다. 예외를 두면 더 헷갈린다는 사용자 판단.
 - **RKCS003은 선언 타입이 아니라 쓰임으로 판단한다**(2026-12-15 사용자 결정). 타입 이름 예외 목록은 두지 않는다.
-  - 여러 개로 다루는 쓰임이 하나라도 있으면 복수형: `foreach` 대상, 컬렉션 인터페이스나 배열을 받는 확장 메서드(LINQ), `Count`·`Length`·`Add`·`Remove`처럼 컬렉션 인터페이스 멤버, 인터페이스에 없어도 여러 항목을 다루는 멤버(`ToArray`·`IsEmpty`·`RemoveAt`·`IndexOfValue`·`ContainsValue`·`TryAdd`·`TryRemove`), 다른 컬렉션 타입 매개변수로 넘김, spread(`..x`), 범위 인덱스(`x[1..]`), 컬렉션 초기화(`{ 1, 2 }`, `[a, b]`).
+  - 여러 개로 다루는 쓰임이 하나라도 있으면 복수형: `foreach` 대상, 컬렉션 인터페이스나 배열을 받는 확장 메서드(LINQ), `Count`·`Length`·`Add`·`Remove`처럼 컬렉션 인터페이스 멤버, 인터페이스에 없어도 여러 항목을 다루는 멤버(`ToArray`·`IsEmpty`·`RemoveAt`·`IndexOfValue`·`ContainsValue`·`TryAdd`·`TryRemove`, 정수 위치로 읽고 쓰는 `GetKeyAtIndex`·`GetValueAtIndex`·`SetValueAtIndex`·`GetAt`·`SetAt`), 다른 컬렉션 타입 매개변수로 넘김, spread(`..x`), 범위 인덱스(`x[1..]`), 컬렉션 초기화(`{ 1, 2 }`, `[a, b]`).
   - 단건 접근: 인덱서, `TryGetValue`·`ContainsKey`·`GetValueOrDefault`, 키 초기화(`{ ["id"] = 1 }`), 컬렉션 인터페이스에서 오지 않은 그 타입 고유 멤버(`AsObject`, `ToJsonString` 등).
   - 세지 않는 쓰임: 같은 타입이나 object 매개변수로 넘김, 반환, 대입, 패턴 검사 등. **단건 접근이 하나 이상 있고** 여러 개로 다루는 쓰임이 없어야 단수 이름이 된다(세지 않는 쓰임만 있으면 복수형).
   - 쓰임을 아는 범위: 지역 변수(그 멤버 안), 본문이 있는 메서드·람다·지역 함수의 매개변수(그 본문), private 필드·속성(partial이 아닌 그 타입 안). 공개 필드·속성, 위치 record 매개변수, 본문 없는 매개변수는 쓰임을 몰라 복수형을 요구한다. 이름이 `_`뿐인 버림 매개변수는 보지 않는다.

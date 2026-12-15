@@ -91,6 +91,22 @@ public sealed partial class HookTests
         Assert.IsFalse(second.SystemMessage!.Contains("b.fake:4", StringComparison.Ordinal), second.SystemMessage);
     }
 
+    // 이미 알린 끈 곳의 끈 줄만 바뀌고(앞뒤 줄은 그대로) 같은 이유로 옛 줄과 같은 모양을 새로 끄면,
+    // 앞뒤 줄이 같은 것을 옛 것으로 보고 새로 끈 줄을 알린다.
+    [TestMethod]
+    public async Task SuppressionWithChangedLineIsMatchedByNeighborsAsync()
+    {
+        using var repo = CreateRepoWithChange("b.fake", "good\nx OFF: 같은 이유\nnext\n");
+        var checker = new FakeChecker();
+        var first = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(first.SystemMessage, "b.fake:2");
+
+        repo.Write("b.fake", "x OFF: 같은 이유\nmid\ngood\ny OFF: 같은 이유\nnext\n");
+        var second = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(second.SystemMessage, "b.fake:1");
+        Assert.IsFalse(second.SystemMessage!.Contains("b.fake:4", StringComparison.Ordinal), second.SystemMessage);
+    }
+
     // 이미 알린 끈 곳의 바로 위 줄에 같은 이유로 하나 더 꺼도(앞뒤 줄이 둘 다 바뀌어도) 새로 끈 줄을 알린다.
     [TestMethod]
     public async Task SameReasonSuppressionAddedRightAboveIsNotifiedAsync()

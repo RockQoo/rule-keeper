@@ -220,4 +220,32 @@ public sealed class CollectionUsageEdgeTests
         var diagnostics = await RunAsync(Source);
         Assert.AreEqual("RKCS003:7,RKCS003:10", AnalyzerRunner.Describe(diagnostics));
     }
+
+    // 사전형이어도 정수 위치로 읽고 쓰는 멤버(SortedList의 GetKeyAtIndex·GetValueAtIndex·SetValueAtIndex,
+    // OrderedDictionary의 GetAt·SetAt)는 여러 개로 다룬다.
+    [TestMethod]
+    public async Task DictionaryPositionMembersNeedPluralAsync()
+    {
+        const string Source = """
+            using System.Collections.Generic;
+
+            public static class Reader
+            {
+                public static System.Int32 Read()
+                {
+                    SortedList<string, System.Int32> first = new() { ["a"] = 1 };
+                    SortedList<string, System.Int32> top = new() { ["a"] = 1 };
+                    top.SetValueAtIndex(0, 2);
+                    SortedList<string, System.Int32> head = new() { ["a"] = 1 };
+                    OrderedDictionary<string, System.Int32> ordered = new() { ["a"] = 1 };
+                    ordered.SetAt(0, 2);
+                    OrderedDictionary<string, System.Int32> front = new() { ["a"] = 1 };
+                    SortedList<string, System.Int32> entry = new() { ["a"] = 1 };
+                    return first.GetValueAtIndex(0) + head.GetKeyAtIndex(0).Length + front.GetAt(0).Value + entry["a"];
+                }
+            }
+            """;
+        var diagnostics = await RunAsync(Source);
+        Assert.AreEqual("RKCS003:7,RKCS003:8,RKCS003:10,RKCS003:11,RKCS003:13", AnalyzerRunner.Describe(diagnostics));
+    }
 }

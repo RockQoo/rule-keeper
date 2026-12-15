@@ -11,10 +11,12 @@ internal static class CollectionMemberUse
     private static readonly string[] s_sizeMemberNames = { "Count", "Length", "LongLength" };
 
     // 컬렉션 인터페이스에는 없지만 여러 항목을 다루는 멤버. 값 전체를 훑거나(ContainsValue, IndexOfValue, ToArray),
-    // Count == 0과 같은 뜻이거나(IsEmpty), Add·Remove와 같은 일을 하는(TryAdd, TryRemove, RemoveAt) 멤버.
+    // Count == 0과 같은 뜻이거나(IsEmpty), Add·Remove와 같은 일을 하는(TryAdd, TryRemove, RemoveAt) 멤버,
+    // 정수 위치로 읽고 쓰는(GetKeyAtIndex, GetValueAtIndex, SetValueAtIndex, GetAt, SetAt) 멤버.
     private static readonly string[] s_collectionOperationNames =
     {
         "ContainsValue", "IndexOfValue", "ToArray", "IsEmpty", "TryAdd", "TryRemove", "RemoveAt",
+        "GetKeyAtIndex", "GetValueAtIndex", "SetValueAtIndex", "GetAt", "SetAt",
     };
 
     public static CollectionUseKind Classify(ISymbol? member)

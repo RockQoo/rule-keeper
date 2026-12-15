@@ -7,8 +7,8 @@ namespace RuleKeeper.Core.Hooks;
 // 이유를 적고 새로 끈 곳 가운데 사람에게 아직 알리지 않은 것을 고른다. 이미 알린 것은 훅 상태의 열쇠로 기억한다.
 // 열쇠(파일·모양·규칙·이유)가 같은 것끼리 이미 알린 것과 하나씩 짝짓고, 짝이 없는 것만 알린다.
 // 줄만 밀린 끈 곳은 다시 알리지 않고, 같은 규칙·같은 이유로 하나 더 끈 곳은 알린다.
-// 어느 것이 늘어난 것인지는 지문이 많이 같은 것부터 짝지어 고른다: 끈 줄과 앞뒤 줄 → 끈 줄 → 앞뒤 줄 → 열쇠만(앞쪽부터).
-// 끈 줄 지문은 바로 위 줄에 붙여 끈 경우를, 앞뒤 줄 지문은 끈 줄이 같은 모양(#pragma 등)인 경우를 가른다.
+// 어느 것이 늘어난 것인지는 지문이 많이 같은 것부터 짝지어 고른다: 끈 줄과 앞뒤 줄 → 앞뒤 줄 → 끈 줄 → 열쇠만(앞쪽부터).
+// 앞뒤 줄 지문은 끈 줄이 같은 모양(#pragma 등)이거나 끈 줄의 코드만 바뀐 경우를, 끈 줄 지문은 바로 위 줄에 붙여 끈 경우를 가른다.
 internal static partial class SuppressionNotices
 {
     // 지문을 만들 때 쓰는 이름. 위반 지문과 섞이지 않게 따로 둔다.
@@ -19,8 +19,8 @@ internal static partial class SuppressionNotices
     private static readonly Func<NoticeKey, string?>[] s_matchStages =
     [
         key => key.Line is null || key.Neighbors is null ? null : $"{key.Line} {key.Neighbors}",
-        key => key.Line,
         key => key.Neighbors,
+        key => key.Line,
         key => string.Empty,
     ];
 
@@ -51,48 +51,51 @@ internal static partial class SuppressionNotices
         var notifiedMarks = new bool[notifiedKeys.Count];
         foreach (var selectToken in s_matchStages)
         {
+            var unmatchedIndexes = GroupUnmatched(notifiedKeys, notifiedMarks, selectToken);
             for (var current = 0; current < currentKeys.Count; current++)
             {
-                if (currentMarks[current])
+                var currentKey = currentKeys[current];
+                if (currentMarks[current] ||
+                    selectToken(currentKey) is not { } token ||
+                    !unmatchedIndexes.TryGetValue((currentKey.Suppression, token), out var indexes) ||
+                    !indexes.TryDequeue(out var notified))
                 {
                     continue;
                 }
 
-                var notified = FindUnmatched(notifiedKeys, notifiedMarks, currentKeys[current], selectToken);
-                if (notified >= 0)
-                {
-                    currentMarks[current] = true;
-                    notifiedMarks[notified] = true;
-                }
+                currentMarks[current] = true;
+                notifiedMarks[notified] = true;
             }
         }
 
         return currentMarks;
     }
 
-    // 이 단계의 지문이 같은, 아직 짝짓지 않은 첫 열쇠의 자리. 지문이 없는 열쇠는 이 단계에서 짝짓지 않는다.
-    private static Int32 FindUnmatched(
+    // 아직 짝짓지 않은 열쇠의 자리를 열쇠와 이 단계의 지문으로 묶어 앞쪽부터 모은다. 지문이 없는 열쇠는 이 단계에서 짝짓지 않는다.
+    private static Dictionary<(string Suppression, string Token), Queue<Int32>> GroupUnmatched(
         IReadOnlyList<NoticeKey> notifiedKeys,
         bool[] notifiedMarks,
-        NoticeKey currentKey,
         Func<NoticeKey, string?> selectToken)
     {
-        var token = selectToken(currentKey);
-        if (token is null)
-        {
-            return -1;
-        }
-
+        var groups = new Dictionary<(string Suppression, string Token), Queue<Int32>>();
         for (var index = 0; index < notifiedKeys.Count; index++)
         {
             var key = notifiedKeys[index];
-            if (!notifiedMarks[index] && key.Suppression == currentKey.Suppression && selectToken(key) == token)
+            if (notifiedMarks[index] || selectToken(key) is not { } token)
             {
-                return index;
+                continue;
             }
+
+            if (!groups.TryGetValue((key.Suppression, token), out var indexes))
+            {
+                indexes = new Queue<Int32>();
+                groups.Add((key.Suppression, token), indexes);
+            }
+
+            indexes.Enqueue(index);
         }
 
-        return -1;
+        return groups;
     }
 
     private static NoticeKey GetNoticeKey(ReportedSuppression suppression, SourceLineReader reader)
