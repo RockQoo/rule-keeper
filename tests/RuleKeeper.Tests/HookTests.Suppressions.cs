@@ -91,6 +91,39 @@ public sealed partial class HookTests
         Assert.IsFalse(second.SystemMessage!.Contains("b.fake:4", StringComparison.Ordinal), second.SystemMessage);
     }
 
+    // 이미 알린 끈 곳의 바로 위 줄에 같은 이유로 하나 더 꺼도(앞뒤 줄이 둘 다 바뀌어도) 새로 끈 줄을 알린다.
+    [TestMethod]
+    public async Task SameReasonSuppressionAddedRightAboveIsNotifiedAsync()
+    {
+        using var repo = CreateRepoWithChange("b.fake", "good\na OFF: 같은 이유\nnext\n");
+        var checker = new FakeChecker();
+        var first = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(first.SystemMessage, "b.fake:2");
+
+        repo.Write("b.fake", "good\nb OFF: 같은 이유\na OFF: 같은 이유\nnext\n");
+        var second = await RunHookAsync(checker, repo, Input("s1", false));
+        StringAssert.Contains(second.SystemMessage, "b.fake:2");
+        Assert.IsFalse(second.SystemMessage!.Contains("b.fake:3", StringComparison.Ordinal), second.SystemMessage);
+    }
+
+    // 이전 버전이 남긴 훅 상태의 열쇠(앞뒤 줄 지문 없음, 앞뒤 줄 지문만 있음)도 이미 알린 것으로 알아본다.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task SuppressionNotifiedByOlderVersionIsNotRepeatedAsync(bool hasNeighbors)
+    {
+        using var repo = CreateRepoWithChange("b.fake", "good\nOFF: 같은 이유\n");
+        var oldKey = string.Join('\n', "b.fake", "OFF", FakeChecker.RuleId, "같은 이유");
+        if (hasNeighbors)
+        {
+            oldKey += "\n" + Fingerprint.Compute("SUPPRESSION-NEIGHBORS", "b.fake", "good\n");
+        }
+
+        new HookState { NotifiedSuppressions = [oldKey] }.Save(repo.Root);
+        var response = await RunHookAsync(new FakeChecker(), repo, Input("s1", false));
+        Assert.IsFalse(response.SystemMessage?.Contains("같은 이유") ?? false, response.SystemMessage);
+    }
+
     [TestMethod]
     public async Task BaselinedSuppressionIsSilentAsync()
     {
