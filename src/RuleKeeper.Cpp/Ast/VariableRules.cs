@@ -8,6 +8,7 @@ internal static class VariableRules
     private const string ThreadLocalPrefix = "t_";
     private const string InternalPrefix = "s_";
     private const string ExternalPrefix = "g_";
+    private const string TryPrefix = "try";
 
     // ancestors: 이 선언을 둘러싼 커서들(바깥부터). RKCPP003이 쓰임을 볼 범위를 찾는 데 쓴다.
     public static void Check(
@@ -52,18 +53,33 @@ internal static class VariableRules
         var (cursor, kind, name, path) = declaration;
         var type = CursorFacts.GetValueType(cursor);
         var candidate = NameFacts.StripPrefix(name);
-        if (CursorFacts.IsBoolean(type) && !NameFacts.HasWordPrefix(candidate, context.Settings.BooleanPrefixes))
+        var isBooleanExempt = kind == CXCursorKind.CXCursor_ParmDecl && IsTryOutput(cursor);
+        if (CursorFacts.IsBoolean(type) &&
+            !isBooleanExempt &&
+            !NameFacts.HasWordPrefix(candidate, context.Settings.BooleanPrefixes))
         {
             var prefixes = string.Join("/", context.Settings.BooleanPrefixes);
             context.Report(CppRuleIds.BooleanName, path, cursor, $"bool '{name}'의 이름은 {prefixes}로 시작한다");
         }
 
         // 사전형을 키로 하나씩만 다루면 단수 이름도 된다(RKCS003과 같은 쓰임 판단, CollectionUsage).
-        var isCollection = CursorFacts.IsCollection(type) && !NameFacts.IsPlural(candidate);
+        var isCollection = CursorFacts.IsCollection(type) &&
+            !NameFacts.IsPlural(candidate) &&
+            !NameFacts.IsDiscardName(candidate);
         if (isCollection && !CollectionUsage.IsUsedAsSingleItem(cursor, kind, type, ancestors))
         {
             context.Report(CppRuleIds.CollectionName, path, cursor, $"컬렉션 '{name}'의 이름은 복수형으로 쓴다");
         }
+    }
+
+    // Try 함수가 결과를 내보내는 매개변수(const가 아닌 참조). C#에서 Try 메서드의 out bool을 보지 않는 것과 같다.
+    private static bool IsTryOutput(CXCursor parameter)
+    {
+        var function = clang.getCursorSemanticParent(parameter);
+        var type = clang.getCursorType(parameter);
+        var isOutput = type.kind == CXTypeKind.CXType_LValueReference &&
+            clang.isConstQualifiedType(clang.getPointeeType(type)) == 0;
+        return isOutput && NameFacts.HasWordPrefix(ClangApi.GetSpelling(function), [TryPrefix]);
     }
 
     // class(키워드 class)의 public 인스턴스 필드. struct와 static 멤버는 대상이 아니다.

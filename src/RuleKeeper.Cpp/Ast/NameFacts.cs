@@ -36,6 +36,12 @@ internal static class NameFacts
             s_irregularPluralSuffixes.Any(suffix => name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
     }
 
+    // 이름이 밑줄뿐인 버림 이름(_, __). C#의 RKCS003과 같이 컬렉션 이름 규칙을 보지 않는다.
+    public static bool IsDiscardName(string name)
+    {
+        return name.Length > 0 && name.All(character => character == '_');
+    }
+
     public static bool IsInterfaceName(string name)
     {
         return name.Length > 1 && name[0] == 'I' && char.IsAsciiLetterUpper(name[1]);

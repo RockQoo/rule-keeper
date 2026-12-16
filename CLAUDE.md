@@ -102,6 +102,13 @@ rule-keeper (명령 하나)
   - 판단해서 정한 것: `end`·`cend`는 세지 않는다(`find` 결과와 비교하는 단건 조회 관용구라 여러 개로 세면 C#의 `TryGetValue`에 해당하는 모양이 늘 복수형이 된다). `reserve`·`rehash`는 C#의 `EnsureCapacity`·`TrimExcess`가 지금 단건으로 세지는 것에 맞춰 단건(사용자 결정 대기).
   - 쓰임을 아는 범위: 지역 변수(둘러싼 함수·람다), 본문 있는 함수·람다의 매개변수, private 멤버는 **멤버 함수 정의가 모두 class와 같은 파일에 있고 friend가 없을 때만**(정의가 .cpp에 흩어지면 바뀐 파일만 보는 훅과 전체 검사의 결과가 달라지므로 C#의 partial처럼 모르는 것으로 둔다). public·protected 멤버, 전역 변수, 본문 없는 선언의 매개변수는 복수형.
   - 언어 특성으로 뺀 것: C#의 키 초기화(`{ ["id"] = 1 }`)와 "그 타입 고유 멤버는 단건"은 C++ 표준 사전형에 해당하는 것이 없다. C#의 "다른 컬렉션 타입 매개변수로 넘김"은 C++에서 사전형이 다른 컨테이너 타입으로 암시 변환되지 않아 범위 알고리즘에 넘김으로 대신한다(규칙은 같은 자리에 두었다).
+- **C#·C++ 규칙 짝 대조**(2026-12-16). C#에만 있던 것 중 `Try` 함수의 bool 출력 매개변수(C# `out bool`) 예외, 버림 이름(`_`)은 C++에도 넣었다. 언어 특성으로 C++에 넣지 않은 것과 이유:
+  - RKCS001의 특성으로 허용(`public_field_allowed_attributes`), RKCS016의 `[SuppressMessage]`, RKCS013의 `...Attribute`: C++에는 사용자가 만드는 특성(attribute) 타입이 없다.
+  - RKCS002·RKCS003의 속성(property)·위치 record 매개변수: C++에는 속성과 record가 없다(멤버 함수와 데이터 멤버로 나뉜다).
+  - RKCS004 `nameof`: C++에 해당하는 연산자가 없다.
+  - RKCS013의 `...Async`: C++ 표준에 비동기 메서드의 반환 타입 관례(`Task`)가 없다. `abstract` 키워드도 없어 추상 클래스는 순수 가상 함수로 판단한다.
+  - RKCS014의 `internal`: C++에 어셈블리 단위 접근이 없다(`[ThreadStatic]`은 `thread_local`로 같게 본다).
+  - C++에만 있는 예외(언어가 정한 모양): RKCPP011의 `main`·override 시그니처·후위 `operator++(int)`·리터럴 연산자, RKCPP003의 문자 배열(C 문자열), RKCPP002의 `std::atomic<bool>`(C#에 같은 타입이 없다), RKCPP009의 도구 표시 주석(`NOLINT` 등, C#은 `#pragma`가 주석이 아니다).
 - **static readonly도 `s_`**(C#, MS 규칙). C++은 바뀌지 않는 static은 `kPascal`, 바뀌는 static은 `s_`.
 - **규칙 끄기(suppression)**: 코드 안에서 검사를 끄는 것은 허용하되 **이유가 없으면 막는다.** 이유를 적고 끈 곳은 **작업이 끝날 때 사람에게 바로 알린다**(보고서에도 모은다). 대상: C# `#pragma warning disable`(바로 위 줄 주석에 이유), `[SuppressMessage]`(`Justification`), C++ `// NOLINT(규칙): 이유`·`NOLINTNEXTLINE`·`NOLINTBEGIN/END`. 설정 파일로 규칙을 끈 변경(`.editorconfig`, `rule-keeper.json`)도 사람에게 알린다.
   - C++ 이유는 **끄는 줄 안에 한 줄로** 쓴다(`// NOLINTBEGIN(검사): 이유`). 위 줄 주석은 이유로 보지 않는다(2026-12-14 사용자 결정: 한 줄이 깔끔하다). C#은 `#pragma`가 주석이 아니고 줄 끝 주석이 RKCS009에 걸리므로 바로 위 줄 주석이다. 서드 파티 코드는 끄기가 아니라 `rule-keeper.json`의 `exclude`로 뺀다.

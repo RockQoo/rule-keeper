@@ -92,6 +92,7 @@ bool을 돌려주는 함수는 `Is`, `Has`, `Can`, `Should`, `Needs`, `Exists`, 
 함수의 `Try`는 출력 매개변수가 없어도 된다(`TryRemove(id)`, 템플릿 함수도 같다). C#의 RKCS002와 같다. 변수·멤버 bool은 `Try`로 시작할 수 없다(C#에서 속성의 `TryX`가 위반인 것과 같다).
 접두사 `_`, `s_`, `t_`, `g_`, `k`는 떼고 본다. 접두사 뒤가 단어 경계여야 한다(`island`는 `is`로, `Tryhard`는 `Try`로 보지 않는다).
 override 함수와 그 매개변수, 연산자, STL 모양 이름, 매크로에서 나온 선언은 예외다.
+`Try` 함수가 결과를 내보내는 bool 매개변수(const가 아닌 참조, `bool TryOpen(bool& opened)`)는 이름을 보지 않는다(C#에서 `Try` 메서드의 `out bool`과 같다). 값이나 const 참조로 받는 bool은 그대로 본다.
 
 ### RKCPP003
 
@@ -118,6 +119,7 @@ for (const auto& [key, value] : entries)
 - 괄호, 캐스트(`static_cast`, C 캐스트), 암시 변환, 조건 식의 결과 쪽(`a ? x : y`), `std::move`·`std::forward`·`std::as_const`는 값을 그대로 넘기므로 그 바깥 쓰임으로 본다(`(cond ? x : y).size()`는 여러 개로 다루는 쓰임).
 - 쓰임을 보는 범위: 지역 변수는 그것을 둘러싼 함수나 람다 안, 매개변수는 본문이 있는 함수 정의나 람다의 본문, private 멤버(static 포함)는 그 class 본문과 멤버 함수 정의. 같은 멤버를 가리키면 `this->_map`, `other._map`, `Owner::s_map`도 쓰임으로 센다.
 - 쓰임을 모르는 선언은 복수형을 요구한다: public·protected 멤버, 전역 변수, 본문 없는 선언(헤더의 함수 선언, 순수 가상 함수)의 매개변수, friend가 있는 class의 private 멤버, **멤버 함수 정의가 class와 다른 파일(.cpp)에 있는** class의 private 멤버. 정의가 다른 파일에 있으면 바뀐 파일만 보는 검사(훅)와 저장소 전체 검사의 결과가 달라지므로 쓰임을 모르는 것으로 둔다(C#에서 partial로 나뉜 타입과 같다). 멤버 함수가 모두 헤더 안(본문 안 정의나 같은 헤더의 `inline` 정의)에 있으면 쓰임을 안다.
+- 이름이 밑줄뿐인 매개변수(`_`)는 보지 않는다(C#의 버림 이름과 같다).
 - `std::vector`·`std::array`·배열처럼 정수 위치로 읽는 컨테이너, 키가 겹치는 `multimap` 계열, `set` 계열은 단건 접근만 해도 복수형이다(C#에서 `List`·배열이 복수형인 것과 같은 이유).
 
 ### RKCPP006
