@@ -22,7 +22,7 @@
   "fileLines": { "warning": 500, "error": 1000 },
   "maxLineLength": 120,
   "booleanPrefixes": ["is", "has", "can", "should", "needs"],
-  "booleanFunctionPrefixes": ["is", "has", "can", "should", "needs", "exists", "contains"],
+  "booleanFunctionPrefixes": ["is", "has", "can", "should", "needs", "exists", "contains", "try"],
   "commentMarkers": ["NOLINT", "alias-ok:", "clang-format off", "clang-format on"],
   "precompiledHeaders": ["pch.h", "stdafx.h"],
   "testPaths": ["**/Tests/**", "**/tests/**", "**/test/**", "*Test.cpp", "*Tests.cpp", "*_test.cpp"],

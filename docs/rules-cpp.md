@@ -23,7 +23,7 @@ clang-tidy와 libclang은 컴파일 단위마다 따로 돌고, 둘을 동시에
 | ID | 엔진 | 규칙 | 기본 심각도 |
 |---|---|---|---|
 | [RKCPP001](#rkcpp001) | libclang | `class`의 public 데이터 멤버 금지(`struct`는 예외) | error |
-| [RKCPP002](#rkcpp002) | libclang | bool 이름은 is/has/can/should/needs로 시작 | warning |
+| [RKCPP002](#rkcpp002) | libclang | bool 이름은 is/has/can/should/needs로 시작(bool 함수는 Exists/Contains/Try도) | warning |
 | [RKCPP003](#rkcpp003) | libclang | 컬렉션 이름은 복수형 | warning |
 | [RKCPP006](#rkcpp006) | libclang | 함수 길이 | 30줄 초과 warning, 100줄 초과 error |
 | [RKCPP007](#rkcpp007) | libclang | 타입 길이 | 300줄 초과 warning, 500줄 초과 error |
@@ -88,9 +88,10 @@ ID에 빈 번호(RKCPP004, RKCPP005)가 있는 것은 C# 규칙과 번호를 맞
 ### RKCPP002
 
 bool 변수, 멤버, 매개변수는 `is`, `has`, `can`, `should`, `needs`로 시작한다. `std::atomic<bool>`도 bool로 본다.
-bool을 돌려주는 함수는 `Is`, `Has`, `Can`, `Should`, `Needs`, `Exists`, `Contains`로 시작한다.
-접두사 `_`, `s_`, `t_`, `g_`, `k`는 떼고 본다. 접두사 뒤가 단어 경계여야 한다(`island`는 `is`로 보지 않는다).
-override 함수와 그 매개변수, 연산자, STL 모양 이름, 매크로에서 나온 선언, 출력 매개변수(const가 아닌 참조나 포인터)가 있는 `Try...` 함수는 예외다.
+bool을 돌려주는 함수는 `Is`, `Has`, `Can`, `Should`, `Needs`, `Exists`, `Contains`, `Try`로 시작한다.
+함수의 `Try`는 출력 매개변수가 없어도 된다(`TryRemove(id)`, 템플릿 함수도 같다). C#의 RKCS002와 같다. 변수·멤버 bool은 `Try`로 시작할 수 없다(C#에서 속성의 `TryX`가 위반인 것과 같다).
+접두사 `_`, `s_`, `t_`, `g_`, `k`는 떼고 본다. 접두사 뒤가 단어 경계여야 한다(`island`는 `is`로, `Tryhard`는 `Try`로 보지 않는다).
+override 함수와 그 매개변수, 연산자, STL 모양 이름, 매크로에서 나온 선언은 예외다.
 
 ### RKCPP003
 
@@ -239,7 +240,7 @@ int flag = 0;
 | `defaultTidySeverity` | `warning` | `severity`에 없는 clang-tidy 검사의 심각도 |
 | `functionLines`, `typeLines`, `fileLines` | 30/100, 300/500, 500/1000 | `{ "warning": N, "error": M }` |
 | `maxLineLength` | 120 | RKCPP012 기준 |
-| `booleanPrefixes`, `booleanFunctionPrefixes` | is/has/can/should/needs(함수는 exists/contains 더) | RKCPP002 |
+| `booleanPrefixes`, `booleanFunctionPrefixes` | is/has/can/should/needs(함수는 exists/contains/try 더) | RKCPP002 |
 | `commentMarkers` | NOLINT, `alias-ok:`, `clang-format off/on` | RKCPP009에서 빼는 줄 끝 주석 |
 | `precompiledHeaders` | `pch.h`, `stdafx.h` | 미리 컴파일된 헤더로 보는 이름 |
 | `testPaths` | `**/Tests/**`, `**/tests/**`, `**/test/**`, `*Test.cpp`, `*Tests.cpp`, `*_test.cpp` | 테스트 파일 |

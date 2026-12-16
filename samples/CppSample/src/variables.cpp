@@ -41,7 +41,6 @@ namespace Game
     bool IsReady();
     bool ContainsKey(int32_t key);
     bool TryGetValue(int32_t key, int32_t& value);
-    // @RKCPP002
     bool TryParse(int32_t key);
 
     void Use(bool isEnabled, const std::vector<int32_t>& values)

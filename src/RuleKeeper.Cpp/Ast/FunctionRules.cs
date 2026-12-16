@@ -3,10 +3,10 @@ using ClangSharp.Interop;
 namespace RuleKeeper.Cpp.Ast;
 
 // 함수 규칙: RKCPP006 함수 길이(본문이 있는 정의), RKCPP002 bool을 돌려주는 함수 이름.
+// bool 함수 이름의 앞말(Try 포함, 출력 매개변수가 없어도 된다)은 rules/cpp.json의 booleanFunctionPrefixes 한 곳에 둔다.
 internal static class FunctionRules
 {
     private const string OperatorPrefix = "operator";
-    private const string TryPrefix = "try";
 
     public static void Check(AstContext context, CXCursor cursor, CXCursorKind kind, string path)
     {
@@ -42,8 +42,7 @@ internal static class FunctionRules
             CursorFacts.IsFromMacro(cursor) ||
             CursorFacts.IsOverride(cursor) ||
             name.StartsWith(OperatorPrefix, StringComparison.Ordinal) ||
-            context.Settings.StlNames.Contains(name, StringComparer.Ordinal) ||
-            IsTryPattern(cursor, name);
+            context.Settings.StlNames.Contains(name, StringComparer.Ordinal);
         if (isExempt || NameFacts.HasWordPrefix(name, context.Settings.BooleanFunctionPrefixes))
         {
             return;
@@ -51,33 +50,6 @@ internal static class FunctionRules
 
         var prefixes = string.Join("/", context.Settings.BooleanFunctionPrefixes);
         context.Report(CppRuleIds.BooleanName, path, cursor, $"bool을 돌려주는 함수 '{name}'의 이름은 {prefixes}로 시작한다");
-    }
-
-    // TryGet(key, out)처럼 결과를 매개변수(const가 아닌 참조나 포인터)로 내보내고 성공 여부를 돌려주는 모양.
-    private static bool IsTryPattern(CXCursor cursor, string name)
-    {
-        if (!NameFacts.HasWordPrefix(name, [TryPrefix]))
-        {
-            return false;
-        }
-
-        var count = clang.Cursor_getNumArguments(cursor);
-        for (var index = 0; index < count; index++)
-        {
-            var type = clang.getCursorType(clang.Cursor_getArgument(cursor, (UInt32)index));
-            if (IsOutputType(type))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsOutputType(CXType type)
-    {
-        var isReference = type.kind is CXTypeKind.CXType_LValueReference or CXTypeKind.CXType_Pointer;
-        return isReference && clang.isConstQualifiedType(clang.getPointeeType(type)) == 0;
     }
 
     // 멤버 함수는 클래스 이름을 붙인다. 테스트 매크로가 만든 TestBody도 어느 테스트인지 보이게 한다.
