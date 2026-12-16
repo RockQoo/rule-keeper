@@ -10,6 +10,7 @@ using RuleKeeper.CSharp.Analyzers.Infrastructure;
 namespace RuleKeeper.CSharp.Analyzers.Rules;
 
 // RKCS002: bool 이름은 is, has, can, should, needs로 시작한다. bool 메서드는 Exists, Contains, Try도 쓸 수 있다.
+// 값을 bool로 바꾸거나 bool을 쓰고 읽는 변환 메서드(ReadBool, WriteBool, ToBoolean, OptBool)와 그 매개변수는 보지 않는다.
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
 {
@@ -29,6 +30,10 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
         "Contains",
         TryPrefix,
     };
+
+    // 변환 메서드: 이 앞말로 시작하고 Bool·Boolean으로 끝난다(2026-12-16 사용자 결정, C++ RKCPP002와 같다).
+    private static readonly string[] s_conversionPrefixes = { "To", "Read", "Write", "Parse", "Opt" };
+    private static readonly string[] s_conversionSuffixes = { "Bool", "Boolean" };
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         ImmutableArray.Create(RuleDefinitions.s_booleanName);
@@ -92,7 +97,8 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
 
     private static bool IsExemptParameter(IParameterSymbol parameter)
     {
-        if (SymbolFacts.IsExternalContract(parameter.ContainingSymbol))
+        var owner = parameter.ContainingSymbol;
+        if (SymbolFacts.IsExternalContract(owner) || IsConversionMethod(owner))
         {
             return true;
         }
@@ -121,7 +127,8 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
         var method = context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken);
         if (method is null ||
             !SymbolFacts.IsBoolean(method.ReturnType) ||
-            SymbolFacts.IsExternalContract(method))
+            SymbolFacts.IsExternalContract(method) ||
+            IsConversionMethod(method))
         {
             return;
         }
@@ -149,6 +156,14 @@ public sealed class BooleanNameAnalyzer : DiagnosticAnalyzer
             symbolKind,
             reportedName,
             string.Join(", ", prefixes)));
+    }
+
+    // ReadBool은 읽은 값이 bool이라는 뜻이지 "읽었는가"를 묻는 이름이 아니다.
+    private static bool IsConversionMethod(ISymbol symbol)
+    {
+        return symbol is IMethodSymbol method &&
+            s_conversionPrefixes.Any(prefix => HasWordPrefix(method.Name, prefix)) &&
+            s_conversionSuffixes.Any(suffix => method.Name.EndsWith(suffix, StringComparison.Ordinal));
     }
 
     private static bool HasWordPrefix(string name, string prefix)

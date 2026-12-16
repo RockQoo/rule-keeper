@@ -10,6 +10,9 @@ internal static class VariableRules
     private const string ExternalPrefix = "g_";
     private const string TryPrefix = "try";
 
+    // 프로그램 시작 함수의 매개변수(argc, argv, envp)는 언어 관례 이름이라 보지 않는다.
+    private static readonly string[] s_entryPoints = ["main", "wmain"];
+
     // ancestors: 이 선언을 둘러싼 커서들(바깥부터). RKCPP003이 쓰임을 볼 범위를 찾는 데 쓴다.
     public static void Check(
         AstContext context,
@@ -24,7 +27,7 @@ internal static class VariableRules
             return;
         }
 
-        if (kind == CXCursorKind.CXCursor_ParmDecl && IsExternalContract(clang.getCursorSemanticParent(cursor)))
+        if (kind == CXCursorKind.CXCursor_ParmDecl && IsFixedParameter(clang.getCursorSemanticParent(cursor)))
         {
             return;
         }
@@ -48,12 +51,21 @@ internal static class VariableRules
         return CursorFacts.IsFunction(clang.getCursorKind(function)) && CursorFacts.IsOverride(function);
     }
 
+    // 이름을 고를 수 없는 매개변수: 재정의 함수, main·wmain.
+    private static bool IsFixedParameter(CXCursor function)
+    {
+        return IsExternalContract(function) ||
+            (CursorFacts.IsFunction(clang.getCursorKind(function)) &&
+                s_entryPoints.Contains(ClangApi.GetSpelling(function), StringComparer.Ordinal));
+    }
+
     private static void CheckTypeName(AstContext context, Declaration declaration, IReadOnlyList<CXCursor> ancestors)
     {
         var (cursor, kind, name, path) = declaration;
         var type = CursorFacts.GetValueType(cursor);
         var candidate = NameFacts.StripPrefix(name);
-        var isBooleanExempt = kind == CXCursorKind.CXCursor_ParmDecl && IsTryOutput(cursor);
+        var isBooleanExempt = kind == CXCursorKind.CXCursor_ParmDecl &&
+            (IsTryOutput(cursor) || IsConversionParameter(cursor));
         if (CursorFacts.IsBoolean(type) &&
             !isBooleanExempt &&
             !NameFacts.HasWordPrefix(candidate, context.Settings.BooleanPrefixes))
@@ -80,6 +92,12 @@ internal static class VariableRules
         var isOutput = type.kind == CXTypeKind.CXType_LValueReference &&
             clang.isConstQualifiedType(clang.getPointeeType(type)) == 0;
         return isOutput && NameFacts.HasWordPrefix(ClangApi.GetSpelling(function), [TryPrefix]);
+    }
+
+    // 변환 함수(WriteBool(bool value), OptBool(key, bool fallback))의 매개변수. C# RKCS002와 같다.
+    private static bool IsConversionParameter(CXCursor parameter)
+    {
+        return NameFacts.IsConversionName(ClangApi.GetSpelling(clang.getCursorSemanticParent(parameter)));
     }
 
     // class(키워드 class)의 public 인스턴스 필드. struct와 static 멤버는 대상이 아니다.

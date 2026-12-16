@@ -50,6 +50,39 @@ public sealed class NamingRuleTests
         Assert.AreEqual("RKCS002:5,RKCS002:7,RKCS002:9", AnalyzerRunner.Describe(diagnostics));
     }
 
+    // 변환 메서드(To·Read·Write·Parse·Opt로 시작하고 Bool·Boolean으로 끝남)와 그 매개변수는 보지 않는다
+    // (2026-12-16 사용자 결정). 앞말이나 끝말 하나만 맞으면 그대로 본다. 속성·필드는 대상이 아니다.
+    [TestMethod]
+    public async Task ConversionMethodsAreExemptAsync()
+    {
+        const string Source = """
+            public sealed class Reader
+            {
+                public bool ReadBool() => true;
+
+                public void WriteBool(bool value) { }
+
+                public bool OptBool(string key, bool fallback) => fallback;
+
+                public static bool ToBoolean(int number) => number != 0;
+
+                public bool ParseBool(string text, out bool result) => bool.TryParse(text, out result);
+
+                public bool ReadFlag() => true;
+
+                public bool CheckBool(bool value) => value;
+
+                public bool Readable() => true;
+
+                public bool ReadBoolean => true;
+            }
+            """;
+        var diagnostics = await AnalyzerRunner.RunAsync(new BooleanNameAnalyzer(), Source);
+        Assert.AreEqual(
+            "RKCS002:13,RKCS002:15,RKCS002:15,RKCS002:17,RKCS002:19",
+            AnalyzerRunner.Describe(diagnostics));
+    }
+
     [TestMethod]
     public async Task CollectionNamesArePluralAsync()
     {

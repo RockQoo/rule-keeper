@@ -5,6 +5,10 @@ internal static class NameFacts
 {
     private static readonly string[] s_variablePrefixes = ["s_", "t_", "g_", "_"];
 
+    // 변환 함수: 이 앞말로 시작하고 Bool·Boolean으로 끝난다(2026-12-16 사용자 결정, C# RKCS002와 같다).
+    private static readonly string[] s_conversionPrefixes = ["to", "read", "write", "parse", "opt"];
+    private static readonly string[] s_conversionSuffixes = ["Bool", "Boolean"];
+
     private static readonly string[] s_irregularPluralSuffixes =
         ["children", "criteria", "data", "indices", "matrices", "men", "people", "women"];
 
@@ -27,6 +31,13 @@ internal static class NameFacts
     public static bool HasWordPrefix(string name, IReadOnlyList<string> prefixes)
     {
         return prefixes.Any(prefix => IsWordStart(name, prefix));
+    }
+
+    // ReadBool·WriteBool·ToBoolean·OptBool: 읽은 값이 bool이라는 뜻이지 "읽었는가"를 묻는 이름이 아니다.
+    public static bool IsConversionName(string name)
+    {
+        return HasWordPrefix(name, s_conversionPrefixes) &&
+            s_conversionSuffixes.Any(suffix => name.EndsWith(suffix, StringComparison.Ordinal));
     }
 
     public static bool IsPlural(string name)

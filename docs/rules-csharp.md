@@ -91,6 +91,7 @@ bool 필드, 지역 변수, 매개변수는 `is`, `has`, `can`, `should`, `needs
 속성은 `Is`, `Has`, `Can`, `Should`, `Needs`로 시작하고, bool을 돌려주는 메서드는 여기에 `Exists`, `Contains`, `Try`도 쓸 수 있다.
 메서드의 `Try`는 out 매개변수가 없어도 된다(`TryRemove(string id)`, `TryAdd(key, value)`). `Tryhard`처럼 `Try` 뒤가 대문자로 이어지지 않으면 앞말로 보지 않는다. 속성의 `TryX`는 여전히 위반이다.
 필드 접두사(`_`, `s_`, `t_`)는 떼고 본다. override와 인터페이스 구현처럼 이름을 바꿀 수 없는 곳은 대상이 아니다.
+변환 메서드는 대상이 아니다: `To`, `Read`, `Write`, `Parse`, `Opt`로 시작하고 `Bool`·`Boolean`으로 끝나는 메서드(`ReadBool()`, `WriteBool(bool value)`, `OptBool(key, bool fallback)`, `ToBoolean(int)`)와 그 매개변수. 이 이름은 "값이 bool이다"라는 뜻이지 "읽었는가"를 묻지 않는다(2026-12-16 사용자 결정, C++ RKCPP002와 같다). `ReadFlag()`, `CheckBool(bool value)`처럼 한쪽만 맞으면 그대로 본다.
 
 ### RKCS003
 

@@ -41,6 +41,7 @@ internal static class FunctionRules
             !CursorFacts.IsCanonical(cursor) ||
             CursorFacts.IsFromMacro(cursor) ||
             CursorFacts.IsOverride(cursor) ||
+            NameFacts.IsConversionName(name) ||
             name.StartsWith(OperatorPrefix, StringComparison.Ordinal) ||
             context.Settings.StlNames.Contains(name, StringComparer.Ordinal);
         if (isExempt || NameFacts.HasWordPrefix(name, context.Settings.BooleanFunctionPrefixes))

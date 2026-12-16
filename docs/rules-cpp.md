@@ -93,11 +93,12 @@ bool을 돌려주는 함수는 `Is`, `Has`, `Can`, `Should`, `Needs`, `Exists`, 
 접두사 `_`, `s_`, `t_`, `g_`, `k`는 떼고 본다. 접두사 뒤가 단어 경계여야 한다(`island`는 `is`로, `Tryhard`는 `Try`로 보지 않는다).
 override 함수와 그 매개변수, 연산자, STL 모양 이름, 매크로에서 나온 선언은 예외다.
 `Try` 함수가 결과를 내보내는 bool 매개변수(const가 아닌 참조, `bool TryOpen(bool& opened)`)는 이름을 보지 않는다(C#에서 `Try` 메서드의 `out bool`과 같다). 값이나 const 참조로 받는 bool은 그대로 본다.
+변환 함수는 대상이 아니다: `To`, `Read`, `Write`, `Parse`, `Opt`로 시작하고 `Bool`·`Boolean`으로 끝나는 함수(`ReadBool()`, `WriteBool(bool value)`, `OptBool(key, bool fallback)`)와 그 매개변수. C#의 RKCS002와 같다(2026-12-16 사용자 결정).
 
 ### RKCPP003
 
 `std::vector`, `std::map`, `std::span`, `std::array` 같은 표준 컨테이너와 배열 변수는 복수형 이름을 쓴다(`s`로 끝나거나 `children`, `data`, `indices` 같은 불규칙 복수형).
-문자 배열(`char buf[64]`)은 문자열로 보고 뺀다. C#에서 `byte[]`를 컬렉션으로 보는 것과 같이 바이트 버퍼(`std::vector<byte>`)도 컬렉션으로 본다.
+문자 배열(`char buf[64]`)은 문자열로 보고 뺀다. `main`·`wmain`의 매개변수(`argv`, `envp`)는 언어 관례 이름이라 이름 규칙을 보지 않는다(2026-12-16 사용자 결정. C#의 `Main(string[] args)`는 원래 복수형이라 따로 둘 것이 없다). C#에서 `byte[]`를 컬렉션으로 보는 것과 같이 바이트 버퍼(`std::vector<byte>`)도 컬렉션으로 본다.
 
 다만 C#의 RKCS003과 같이 선언 타입만 보지 않고 변수를 실제로 어떻게 쓰는지 본다. 사전형(`std::map`, `std::unordered_map`, `std::flat_map`, `std::pmr::` 변형 포함)의 변수를 키로 하나씩만 꺼내 쓰면 단수 이름도 된다.
 

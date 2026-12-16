@@ -89,7 +89,8 @@ rule-keeper (명령 하나)
 - **규칙 기본값은 C#은 MS 기본값, C++은 대중적 관례를 따른다.** 사용자가 고른 엄격 규칙(위 표)은 그대로 둔다.
 - **두 언어가 같이 가져갈 수 있는 규칙은 같이 바꾼다**(2026-12-16 사용자 결정). 한쪽 규칙(이름 규칙의 접두사·예외, 쓰임 판단 등)을 바꾸면 다른 언어 검사기에도 같은 기준을 넣는다. 언어 특성 때문에 안 되는 것만 빼고, 뺀 것은 이유를 이 문서에 적는다. 12-15에 C#만 바꾼 RKCS002 `Try` 허용과 RKCS003 쓰임 판단이 C++에 빠진 일이 있어 정했다.
 - **공백 서식 검사(`dotnet format whitespace`)는 기본으로 켠다.** 서식 기준은 MS 기본값이다: switch의 case는 한 단계 들여쓰고, case 아래 블록은 case보다 한 단계 안, `break`는 블록 안. object initializer는 여러 줄.
-- **규칙 표에 예외를 더하지 않는다**(원본 동작 그대로). 매직 넘버는 이름 붙은 인수·속성 대입도 걸리고, 복수형은 바이트 버퍼·다차원 배열도 걸리고, bool 이름은 bool을 읽는 메서드도 걸리고, `abstract record`도 `...Base`다. 예외를 두면 더 헷갈린다는 사용자 판단.
+- **규칙 표에 예외를 더하지 않는다**(원본 동작 그대로). 매직 넘버는 이름 붙은 인수·속성 대입도 걸리고, 복수형은 바이트 버퍼·다차원 배열도 걸리고, `abstract record`도 `...Base`다. 예외를 두면 더 헷갈린다는 사용자 판단.
+  - 이 결정 뒤 더한 예외(2026-12-16 사용자 결정, C#·C++ 같음): bool 이름 규칙은 변환 함수(`To`·`Read`·`Write`·`Parse`·`Opt`로 시작하고 `Bool`·`Boolean`으로 끝남, `ReadBool`·`WriteBool`·`OptBool`)와 그 매개변수를 보지 않는다. `ReadBool`을 `IsReadBool`·`TryReadBool`로 바꾸면 뜻이 틀어지고, 이름을 바꾸지 않고 코드마다 끄기를 달면 다른 프로젝트에서도 같은 끄기가 계속 생긴다. C++은 `main`·`wmain`의 매개변수(`argv`)도 보지 않는다(언어 관례 이름).
 - **RKCS003은 선언 타입이 아니라 쓰임으로 판단한다**(2026-12-15 사용자 결정). 타입 이름 예외 목록은 두지 않는다.
   - 여러 개로 다루는 쓰임이 하나라도 있으면 복수형: `foreach` 대상, 컬렉션 인터페이스나 배열을 받는 확장 메서드(LINQ), `Count`·`Length`·`Add`·`Remove`처럼 컬렉션 인터페이스 멤버, 인터페이스에 없어도 여러 항목을 다루는 멤버(`ToArray`·`IsEmpty`·`RemoveAt`·`IndexOfValue`·`ContainsValue`·`TryAdd`·`TryRemove`, 정수 위치로 읽고 쓰는 `GetKeyAtIndex`·`GetValueAtIndex`·`SetValueAtIndex`·`GetAt`·`SetAt`), 다른 컬렉션 타입 매개변수로 넘김, spread(`..x`), 범위 인덱스(`x[1..]`), 컬렉션 초기화(`{ 1, 2 }`, `[a, b]`).
   - 단건 접근: 인덱서, `TryGetValue`·`ContainsKey`·`GetValueOrDefault`, 키 초기화(`{ ["id"] = 1 }`), 컬렉션 인터페이스에서 오지 않은 그 타입 고유 멤버(`AsObject`, `ToJsonString` 등).
