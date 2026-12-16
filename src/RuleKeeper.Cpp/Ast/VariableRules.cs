@@ -9,7 +9,13 @@ internal static class VariableRules
     private const string InternalPrefix = "s_";
     private const string ExternalPrefix = "g_";
 
-    public static void Check(AstContext context, CXCursor cursor, CXCursorKind kind, string path)
+    // ancestors: 이 선언을 둘러싼 커서들(바깥부터). RKCPP003이 쓰임을 볼 범위를 찾는 데 쓴다.
+    public static void Check(
+        AstContext context,
+        CXCursor cursor,
+        CXCursorKind kind,
+        string path,
+        IReadOnlyList<CXCursor> ancestors)
     {
         var name = ClangApi.GetSpelling(cursor);
         if (name.Length == 0 || CursorFacts.IsFromMacro(cursor))
@@ -32,7 +38,7 @@ internal static class VariableRules
             CheckPrefix(context, cursor, name, path);
         }
 
-        CheckTypeName(context, cursor, name, path);
+        CheckTypeName(context, new Declaration(cursor, kind, name, path), ancestors);
     }
 
     // 다른 곳이 정한 모양을 따라야 하는 함수(재정의)의 매개변수는 이름을 고를 수 없다.
@@ -41,8 +47,9 @@ internal static class VariableRules
         return CursorFacts.IsFunction(clang.getCursorKind(function)) && CursorFacts.IsOverride(function);
     }
 
-    private static void CheckTypeName(AstContext context, CXCursor cursor, string name, string path)
+    private static void CheckTypeName(AstContext context, Declaration declaration, IReadOnlyList<CXCursor> ancestors)
     {
+        var (cursor, kind, name, path) = declaration;
         var type = CursorFacts.GetValueType(cursor);
         var candidate = NameFacts.StripPrefix(name);
         if (CursorFacts.IsBoolean(type) && !NameFacts.HasWordPrefix(candidate, context.Settings.BooleanPrefixes))
@@ -51,7 +58,9 @@ internal static class VariableRules
             context.Report(CppRuleIds.BooleanName, path, cursor, $"bool '{name}'의 이름은 {prefixes}로 시작한다");
         }
 
-        if (CursorFacts.IsCollection(type) && !NameFacts.IsPlural(candidate))
+        // 사전형을 키로 하나씩만 다루면 단수 이름도 된다(RKCS003과 같은 쓰임 판단, CollectionUsage).
+        var isCollection = CursorFacts.IsCollection(type) && !NameFacts.IsPlural(candidate);
+        if (isCollection && !CollectionUsage.IsUsedAsSingleItem(cursor, kind, type, ancestors))
         {
             context.Report(CppRuleIds.CollectionName, path, cursor, $"컬렉션 '{name}'의 이름은 복수형으로 쓴다");
         }
@@ -104,4 +113,6 @@ internal static class VariableRules
         var linkage = clang.getCursorLinkage(cursor);
         return linkage == CXLinkageKind.CXLinkage_External ? ExternalPrefix : InternalPrefix;
     }
+
+    private readonly record struct Declaration(CXCursor Cursor, CXCursorKind Kind, string Name, string Path);
 }

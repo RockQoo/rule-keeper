@@ -12,6 +12,7 @@ internal sealed class UnitAnalyzer
     private readonly CXTranslationUnit _unit;
     private readonly AstContext _context;
     private readonly Dictionary<nint, string?> _ownedFiles = [];
+    private readonly List<CXCursor> _ancestors = [];
 
     public UnitAnalyzer(CXTranslationUnit unit, AstContext context)
     {
@@ -51,10 +52,13 @@ internal sealed class UnitAnalyzer
         }
 
         CheckCursor(cursor, path);
+        _ancestors.Add(cursor);
         foreach (var child in ClangApi.GetChildren(cursor))
         {
             Visit(child);
         }
+
+        _ancestors.RemoveAt(_ancestors.Count - 1);
     }
 
     private void CheckCursor(CXCursor cursor, string path)
@@ -71,7 +75,7 @@ internal sealed class UnitAnalyzer
         else if (kind is CXCursorKind.CXCursor_FieldDecl or CXCursorKind.CXCursor_VarDecl or
             CXCursorKind.CXCursor_ParmDecl)
         {
-            VariableRules.Check(_context, cursor, kind, path);
+            VariableRules.Check(_context, cursor, kind, path, _ancestors);
         }
     }
 

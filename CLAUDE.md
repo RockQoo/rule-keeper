@@ -71,7 +71,7 @@ rule-keeper (명령 하나)
 
 규칙 ID는 `RKCPP###`(자작 규칙), clang-tidy 내장 검사는 원래 이름 그대로 보고한다. **기준은 game-servers의 실제 모양**이다(멤버 `_camel` 211곳, static `s_`, 상수 `kPascal`).
 
-- C#과 같은 의도: 필드 접두사(`_`, `s_`, `t_`, 전역 `g_`), bool 이름(bool 함수는 `Try`도, 출력 매개변수가 없어도 된다. 2026-12-16 C#에 맞춤), 컬렉션 복수형, 매직 넘버, 함수·타입·파일 줄 수, 줄 길이 120, 연속 빈 줄, 줄 끝 주석, public 필드 금지(`struct`는 예외).
+- C#과 같은 의도: 필드 접두사(`_`, `s_`, `t_`, 전역 `g_`), bool 이름(bool 함수는 `Try`도, 출력 매개변수가 없어도 된다. 2026-12-16 C#에 맞춤), 컬렉션 복수형(RKCS003처럼 쓰임으로 판단, 아래 "규칙 기준과 예외"), 매직 넘버, 함수·타입·파일 줄 수, 줄 길이 120, 연속 빈 줄, 줄 끝 주석, public 필드 금지(`struct`는 예외).
 - C++에서 모양이 달라지는 것:
   - 접근 한정자 명시 → `class`는 첫 구역도 `private:`를 쓴다.
   - 크기가 드러나는 정수 → `int32_t`, `int64_t`, `int16_t`, `int8_t`, `uint32_t` 등. `size_t`, `ptrdiff_t`, `main`의 `int`는 허용.
@@ -96,6 +96,12 @@ rule-keeper (명령 하나)
   - 세지 않는 쓰임: 같은 타입이나 object 매개변수로 넘김, 반환, 대입, 패턴 검사 등. **단건 접근이 하나 이상 있고** 여러 개로 다루는 쓰임이 없어야 단수 이름이 된다(세지 않는 쓰임만 있으면 복수형).
   - 쓰임을 아는 범위: 지역 변수(그 멤버 안), 본문이 있는 메서드·람다·지역 함수의 매개변수(그 본문), private 필드·속성(partial이 아닌 그 타입 안). 공개 필드·속성, 위치 record 매개변수, 본문 없는 매개변수는 쓰임을 몰라 복수형을 요구한다. 이름이 `_`뿐인 버림 매개변수는 보지 않는다.
   - 완화는 `IDictionary`·`IReadOnlyDictionary`를 구현한 사전형 타입(`JsonObject`, `Dictionary` 등)만 받는다. `List`·배열처럼 정수 위치로 읽는 컨테이너는 인덱서만 써도 복수형이다(`CollectionUsage.CanRelax` 한 곳에서 바꾼다).
+- **RKCPP003도 같은 기준으로 쓰임을 본다**(2026-12-16, C#에 맞춤). 자세한 목록은 `docs/rules-cpp.md` RKCPP003.
+  - 완화는 `std::map`·`std::unordered_map`·`std::flat_map`(pmr 포함)만. multimap 계열·set·vector·array·배열은 복수형(`Cpp/Ast/CollectionUsage.cs`의 정규식 한 곳에서 바꾼다).
+  - 단건: `x[k]`·`at`·`find`·`contains`·`count`·`insert_or_assign`(인덱서 대입과 같은 일). 여러 개: range-for, `begin`·`size`·`empty`·`clear`·`insert`·`emplace`·`try_emplace`(C# `TryAdd`와 같이)·`erase`·`extract`·`merge`·`lower_bound` 등, 범위 알고리즘·`std::size`·`std::erase_if`에 넘김, 원소가 있는 초기화 목록. 세지 않음: 같은 타입으로 넘김, 반환, 대입, move, swap.
+  - 판단해서 정한 것: `end`·`cend`는 세지 않는다(`find` 결과와 비교하는 단건 조회 관용구라 여러 개로 세면 C#의 `TryGetValue`에 해당하는 모양이 늘 복수형이 된다). `reserve`·`rehash`는 C#의 `EnsureCapacity`·`TrimExcess`가 지금 단건으로 세지는 것에 맞춰 단건(사용자 결정 대기).
+  - 쓰임을 아는 범위: 지역 변수(둘러싼 함수·람다), 본문 있는 함수·람다의 매개변수, private 멤버는 **멤버 함수 정의가 모두 class와 같은 파일에 있고 friend가 없을 때만**(정의가 .cpp에 흩어지면 바뀐 파일만 보는 훅과 전체 검사의 결과가 달라지므로 C#의 partial처럼 모르는 것으로 둔다). public·protected 멤버, 전역 변수, 본문 없는 선언의 매개변수는 복수형.
+  - 언어 특성으로 뺀 것: C#의 키 초기화(`{ ["id"] = 1 }`)와 "그 타입 고유 멤버는 단건"은 C++ 표준 사전형에 해당하는 것이 없다. C#의 "다른 컬렉션 타입 매개변수로 넘김"은 C++에서 사전형이 다른 컨테이너 타입으로 암시 변환되지 않아 범위 알고리즘에 넘김으로 대신한다(규칙은 같은 자리에 두었다).
 - **static readonly도 `s_`**(C#, MS 규칙). C++은 바뀌지 않는 static은 `kPascal`, 바뀌는 static은 `s_`.
 - **규칙 끄기(suppression)**: 코드 안에서 검사를 끄는 것은 허용하되 **이유가 없으면 막는다.** 이유를 적고 끈 곳은 **작업이 끝날 때 사람에게 바로 알린다**(보고서에도 모은다). 대상: C# `#pragma warning disable`(바로 위 줄 주석에 이유), `[SuppressMessage]`(`Justification`), C++ `// NOLINT(규칙): 이유`·`NOLINTNEXTLINE`·`NOLINTBEGIN/END`. 설정 파일로 규칙을 끈 변경(`.editorconfig`, `rule-keeper.json`)도 사람에게 알린다.
   - C++ 이유는 **끄는 줄 안에 한 줄로** 쓴다(`// NOLINTBEGIN(검사): 이유`). 위 줄 주석은 이유로 보지 않는다(2026-12-14 사용자 결정: 한 줄이 깔끔하다). C#은 `#pragma`가 주석이 아니고 줄 끝 주석이 RKCS009에 걸리므로 바로 위 줄 주석이다. 서드 파티 코드는 끄기가 아니라 `rule-keeper.json`의 `exclude`로 뺀다.

@@ -24,7 +24,7 @@ clang-tidy와 libclang은 컴파일 단위마다 따로 돌고, 둘을 동시에
 |---|---|---|---|
 | [RKCPP001](#rkcpp001) | libclang | `class`의 public 데이터 멤버 금지(`struct`는 예외) | error |
 | [RKCPP002](#rkcpp002) | libclang | bool 이름은 is/has/can/should/needs로 시작(bool 함수는 Exists/Contains/Try도) | warning |
-| [RKCPP003](#rkcpp003) | libclang | 컬렉션 이름은 복수형 | warning |
+| [RKCPP003](#rkcpp003) | libclang | 컬렉션 이름은 복수형(사전형 변수를 키로 하나씩만 꺼내 쓰면 단수도 된다) | warning |
 | [RKCPP006](#rkcpp006) | libclang | 함수 길이 | 30줄 초과 warning, 100줄 초과 error |
 | [RKCPP007](#rkcpp007) | libclang | 타입 길이 | 300줄 초과 warning, 500줄 초과 error |
 | [RKCPP008](#rkcpp008) | libclang | `class`의 첫 구역에도 접근 한정자를 적는다 | warning |
@@ -97,6 +97,28 @@ override 함수와 그 매개변수, 연산자, STL 모양 이름, 매크로에�
 
 `std::vector`, `std::map`, `std::span`, `std::array` 같은 표준 컨테이너와 배열 변수는 복수형 이름을 쓴다(`s`로 끝나거나 `children`, `data`, `indices` 같은 불규칙 복수형).
 문자 배열(`char buf[64]`)은 문자열로 보고 뺀다. C#에서 `byte[]`를 컬렉션으로 보는 것과 같이 바이트 버퍼(`std::vector<byte>`)도 컬렉션으로 본다.
+
+다만 C#의 RKCS003과 같이 선언 타입만 보지 않고 변수를 실제로 어떻게 쓰는지 본다. 사전형(`std::map`, `std::unordered_map`, `std::flat_map`, `std::pmr::` 변형 포함)의 변수를 키로 하나씩만 꺼내 쓰면 단수 이름도 된다.
+
+```cpp
+// 단건 접근만 한다: lookup 그대로 둔다
+const auto found = lookup.find(key);
+return found != lookup.end() ? found->second : lookup.at(other);
+
+// 여러 개로 다룬다: entries처럼 복수형이 필요하다
+for (const auto& [key, value] : entries)
+{
+}
+```
+
+- 여러 개로 다루는 쓰임(하나라도 있으면 복수형): range-for 대상, 전체·크기·순서를 다루는 멤버(`begin`·`cbegin`·`rbegin`·`rend`, `size`·`empty`·`max_size`, `clear`, `insert`·`emplace`·`emplace_hint`·`try_emplace`·`insert_range`, `erase`·`extract`·`merge`, 순서 위치를 돌려주는 `lower_bound`·`upper_bound`·`equal_range`, `bucket_count`·`load_factor`, `flat_map`의 `keys`·`values`·`replace`), 범위 알고리즘(`std::ranges::*`, `std::views::*`, 파이프 `x | std::views::values`)에 넘김, 컨테이너 전체를 보는 표준 함수(`std::size`·`std::ssize`·`std::empty`·`std::data`·`std::begin`·`std::erase_if`)에 넘김, 다른 컬렉션 타입 매개변수로 넘김, 원소가 있는 초기화 목록(`std::map<K, V> m{{1, 2}}`, `= {{1, 2}}`).
+- 단건 접근: `x[key]`, `at`, `find`, `contains`, `count(key)`, `insert_or_assign`(`x[key] = value`와 같은 일).
+- 세지 않는 쓰임: 같은 타입(참조·const 포함) 매개변수로 넘김, 반환, 대입·복사, `std::move`·`std::swap`·`x.swap(y)`, 주소(`&x`), `end`·`cend`(`found != x.end()`처럼 `find` 결과와 비교하는 단건 조회에 쓰인다). 단건 접근이 하나 이상 있어야 단수 이름이 되므로, 세지 않는 쓰임만 있으면 복수형이 필요하다.
+- `reserve`·`rehash`(용량)는 C#의 `EnsureCapacity`·`TrimExcess`가 지금 단건 접근으로 세지는 것에 맞춰 단건 접근으로 센다.
+- 괄호, 캐스트(`static_cast`, C 캐스트), 암시 변환, 조건 식의 결과 쪽(`a ? x : y`), `std::move`·`std::forward`·`std::as_const`는 값을 그대로 넘기므로 그 바깥 쓰임으로 본다(`(cond ? x : y).size()`는 여러 개로 다루는 쓰임).
+- 쓰임을 보는 범위: 지역 변수는 그것을 둘러싼 함수나 람다 안, 매개변수는 본문이 있는 함수 정의나 람다의 본문, private 멤버(static 포함)는 그 class 본문과 멤버 함수 정의. 같은 멤버를 가리키면 `this->_map`, `other._map`, `Owner::s_map`도 쓰임으로 센다.
+- 쓰임을 모르는 선언은 복수형을 요구한다: public·protected 멤버, 전역 변수, 본문 없는 선언(헤더의 함수 선언, 순수 가상 함수)의 매개변수, friend가 있는 class의 private 멤버, **멤버 함수 정의가 class와 다른 파일(.cpp)에 있는** class의 private 멤버. 정의가 다른 파일에 있으면 바뀐 파일만 보는 검사(훅)와 저장소 전체 검사의 결과가 달라지므로 쓰임을 모르는 것으로 둔다(C#에서 partial로 나뉜 타입과 같다). 멤버 함수가 모두 헤더 안(본문 안 정의나 같은 헤더의 `inline` 정의)에 있으면 쓰임을 안다.
+- `std::vector`·`std::array`·배열처럼 정수 위치로 읽는 컨테이너, 키가 겹치는 `multimap` 계열, `set` 계열은 단건 접근만 해도 복수형이다(C#에서 `List`·배열이 복수형인 것과 같은 이유).
 
 ### RKCPP006
 
