@@ -68,18 +68,19 @@ internal static class CollectionScope
 
         var scopes = new List<CXCursor> { record };
         var file = CursorFacts.GetPosition(record).File;
-        return AddMemberDefinitions(record, file, scopes) ? scopes : null;
+        return TryAddMemberDefinitions(record, file, scopes) ? scopes : null;
     }
 
     // 멤버 함수(안쪽 class의 것도)의 바깥 정의를 scopes에 더한다. 정의를 이 파일에서 찾지 못하거나 friend가 있으면 false.
     // 순수 가상 함수는 본문이 없으므로 건너뛴다.
-    private static bool AddMemberDefinitions(CXCursor record, nint file, List<CXCursor> scopes)
+    private static bool TryAddMemberDefinitions(CXCursor record, nint file, List<CXCursor> scopes)
     {
         foreach (var child in ClangApi.GetChildren(record))
         {
             var kind = clang.getCursorKind(child);
             var isNestedRecord = CursorFacts.IsRecord(kind);
-            if (kind == CXCursorKind.CXCursor_FriendDecl || (isNestedRecord && !AddMemberDefinitions(child, file, scopes)))
+            var isNestedUnknown = isNestedRecord && !TryAddMemberDefinitions(child, file, scopes);
+            if (kind == CXCursorKind.CXCursor_FriendDecl || isNestedUnknown)
             {
                 return false;
             }

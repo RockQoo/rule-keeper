@@ -65,23 +65,27 @@ internal static partial class CollectionUsage
         return clang.getCursorKind(clang.getCursorReferenced(call)) == CXCursorKind.CXCursor_Constructor;
     }
 
-    // path 마지막 커서의 자식을 훑어 target을 가리키는 참조마다 쓰임을 센다.
-    private static void CollectUses(List<PathStep> path, CXCursor target, CXType valueType, List<CollectionUseKind> uses)
+    // steps 마지막 커서의 자식을 훑어 target을 가리키는 참조마다 쓰임을 센다.
+    private static void CollectUses(
+        List<PathStep> steps,
+        CXCursor target,
+        CXType valueType,
+        List<CollectionUseKind> uses)
     {
-        var children = ClangApi.GetChildren(path[^1].Cursor);
+        var children = ClangApi.GetChildren(steps[^1].Cursor);
         for (var index = 0; index < children.Count; index++)
         {
-            path.Add(new PathStep(children[index], index));
+            steps.Add(new PathStep(children[index], index));
             if (IsReferenceTo(children[index], target))
             {
-                uses.Add(Classify(path, valueType));
+                uses.Add(Classify(steps, valueType));
             }
             else
             {
-                CollectUses(path, target, valueType, uses);
+                CollectUses(steps, target, valueType, uses);
             }
 
-            path.RemoveAt(path.Count - 1);
+            steps.RemoveAt(steps.Count - 1);
         }
     }
 
@@ -99,10 +103,10 @@ internal static partial class CollectionUsage
     }
 
     // 값을 그대로 넘기는 식(괄호, 캐스트, 암시 변환, 조건 식의 결과 쪽, std::move)을 벗긴 바깥에서 쓰임을 본다.
-    private static CollectionUseKind Classify(List<PathStep> path, CXType valueType)
+    private static CollectionUseKind Classify(List<PathStep> steps, CXType valueType)
     {
-        var index = path.Count - 1;
-        while (index > 0 && IsSameValue(path[index - 1].Cursor, path[index].Index))
+        var index = steps.Count - 1;
+        while (index > 0 && IsSameValue(steps[index - 1].Cursor, steps[index].Index))
         {
             index--;
         }
@@ -112,8 +116,8 @@ internal static partial class CollectionUsage
             return CollectionUseKind.Neutral;
         }
 
-        var parent = path[index - 1].Cursor;
-        var position = path[index].Index;
+        var parent = steps[index - 1].Cursor;
+        var position = steps[index].Index;
         return clang.getCursorKind(parent) switch
         {
             CXCursorKind.CXCursor_MemberRefExpr when position == 0 =>
